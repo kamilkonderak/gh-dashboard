@@ -18,12 +18,6 @@ export function createStats({ view, setView, getData }) {
   let asked = 0;
   let loadedAt = 0;
   let sort = { key: 'merged', down: true };
-  const pages = new Map([
-    ['projects', projects],
-    ['issues', issues],
-    ['pulls', pulls],
-    ['code', code],
-  ]);
 
   async function load() {
     const turn = ++asked;
@@ -67,9 +61,16 @@ export function createStats({ view, setView, getData }) {
     }
     const r = report;
     const where = `${view.repo ? `${short(view.repo)}, ` : ''}last ${PERIODS[r.days]}`;
-    const page = pages.get(view.page);
-    if (!page) return;
-    const [title, text, body] = page(r);
+    let title;
+    let text;
+    let body;
+    switch (view.page) {
+      case 'projects': [title, text, body] = projects(r); break;
+      case 'issues': [title, text, body] = issues(r); break;
+      case 'pulls': [title, text, body] = pulls(r); break;
+      case 'code': [title, text, body] = code(r); break;
+      default: return;
+    }
     $('stats-title').textContent = title;
     $('stats-text').textContent = `${where[0].toUpperCase()}${where.slice(1)}. ${text}`;
     const { now, ...facts } = r;
