@@ -17,6 +17,7 @@
     </label>
     <span id="freshness" class="quiet" role="status"></span>
     <button id="refresh" type="button">Refresh</button>
+    <button id="alerts" type="button" aria-haspopup="dialog" hidden>Alerts</button>
     <button id="theme" type="button">Dark</button>
     <button id="account" type="button" aria-haspopup="dialog" hidden>Sign in</button>
   </header>
@@ -61,6 +62,18 @@
   <dialog id="sign-in" aria-labelledby="sign-in-title">
     <div class="panel-head"><h2 id="sign-in-title">GitHub account</h2><button id="sign-in-close" type="button">Close</button></div>
     <div id="sign-in-body" aria-live="polite"></div>
+  </dialog>
+  <dialog id="alert-settings" aria-labelledby="alert-title">
+    <div class="panel-head"><h2 id="alert-title">Alerts</h2><button id="alert-close" type="button">Close</button></div>
+    <form id="alert-form" class="stack" novalidate>
+      <p>Shows a notification on this computer, once for each event, while the dashboard is running.</p>
+      <label class="check"><input type="checkbox" name="offline"><span>A runner goes offline</span></label>
+      <div class="check"><input type="checkbox" name="waiting" id="a-waiting"><label for="a-waiting">Jobs wait longer than</label><input type="number" name="waitingMinutes" min="1" max="10080" step="1" aria-label="Minutes waiting"><span>min</span></div>
+      <div class="check"><input type="checkbox" name="running" id="a-running"><label for="a-running">A job runs longer than</label><input type="number" name="runningMinutes" min="1" max="10080" step="1" aria-label="Minutes running"><span>min</span></div>
+      <p id="alert-message" role="status" hidden></p>
+      <div class="row"><button type="submit" class="primary">Save</button><button id="alert-test" type="button">Send a test</button></div>
+      <p class="quiet">No test notification on a Mac? Open System Settings, Notifications, and allow them for Script Editor.</p>
+    </form>
   </dialog>
   <div id="tip" class="tip" role="tooltip" hidden></div>
 </body>

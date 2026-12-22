@@ -2,7 +2,7 @@ import { Collector } from './collector.mjs';
 import { GitHub } from './github.mjs';
 
 /** Runs the reading cycle for whoever is signed in, and starts afresh when that changes. */
-export function createPoller({ auth, config, history }) {
+export function createPoller({ auth, config, history, onReading = () => {} }) {
   let collector = null;
   let current = null;
   let timer = null;
@@ -26,6 +26,7 @@ export function createPoller({ auth, config, history }) {
         if (!next) console.error('GitHub refused the sign-in. Sign in again on the page.');
       } else if (!changed && collector.error && collector.error !== lastError) console.error(`GitHub: ${collector.error}`);
       lastError = collector.error;
+      if (!changed && !collector.error) await onReading(collector);
     } else if (!auth.refused.size) collector = null;
   };
 

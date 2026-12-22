@@ -25,7 +25,7 @@ async function readJson(req) {
 }
 
 /** Serves the page and its data. The caller binds it to this computer only. */
-export function createDashboard({ getCollector, auth, history, demo = false, refresh }) {
+export function createDashboard({ getCollector, auth, alerts, history, demo = false, refresh }) {
   const actions = {
     '/api/refresh': () => refresh(),
     '/api/auth/client': (body) => auth.setClientId(body.clientId),
@@ -33,6 +33,8 @@ export function createDashboard({ getCollector, auth, history, demo = false, ref
     '/api/auth/start': (body) => auth.start({ organizations: body.organizations === true }),
     '/api/auth/cancel': () => auth.cancel(),
     '/api/auth/sign-out': () => auth.signOut(),
+    '/api/alerts': (body) => alerts.update(body),
+    '/api/alerts/test': () => alerts.test(),
   };
   return createServer(async (req, res) => {
     const send = (status, body, type = 'application/json; charset=utf-8') => {
@@ -47,19 +49,19 @@ export function createDashboard({ getCollector, auth, history, demo = false, ref
       if (req.method === 'POST' && Object.hasOwn(actions, url.pathname)) {
         // Only this page can set the header, so other sites cannot sign anyone in or out.
         if (req.headers['x-gh-dashboard'] !== '1') return send(403, { error: 'Missing header' });
-        if (demo && url.pathname !== '/api/refresh') return send(400, { error: 'Sign-in is off in the demo' });
+        if (demo && url.pathname !== '/api/refresh') return send(400, { error: 'This is off in the demo' });
         const body = await readJson(req);
         try {
           await actions[url.pathname](body);
         } catch (err) {
           return send(400, { error: err.message });
         }
-        return send(200, { auth: auth.view() });
+        return send(200, { auth: auth.view(), alerts: alerts.view() });
       }
       if (req.method !== 'GET') return send(405, { error: 'Method not allowed' });
       const collector = getCollector();
       if (url.pathname === '/api/auth') return send(200, { auth: auth.view() });
-      if (url.pathname === '/api/state') return send(200, { demo, now: Date.now(), auth: auth.view(), ...(collector ? buildSnapshot(collector) : {}) });
+      if (url.pathname === '/api/state') return send(200, { demo, now: Date.now(), auth: auth.view(), alerts: alerts.view(), ...(collector ? buildSnapshot(collector, Date.now(), alerts.settings) : {}) });
       if (url.pathname === '/api/history') {
         const hours = Math.min(168, Math.max(1, Number(url.searchParams.get('hours')) || 6));
         return send(200, { hours, points: !collector ? [] : history.series({ hours, login: collector.login, repo: url.searchParams.get('repo') || null }) });

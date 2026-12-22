@@ -8,6 +8,8 @@
   "scripts": {
     "start": "node src/main.mjs",
     "demo": "node src/main.mjs --demo",
+    "autostart": "node src/autostart.mjs on",
+    "autostart:off": "node src/autostart.mjs off",
     "test": "node --test"
   },
   "engines": { "node": ">=20" }

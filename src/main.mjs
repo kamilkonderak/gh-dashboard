@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import { fileURLToPath } from 'node:url';
+import { Alerts } from './alerts.mjs';
+import { buildSnapshot } from './analyze.mjs';
 import { Auth } from './auth.mjs';
 import { loadConfig, normaliseConfig } from './config.mjs';
 import { History } from './history.mjs';
@@ -27,9 +29,12 @@ async function main() {
     auth = new Auth({ apiUrl: config.apiUrl, clientId: config.clientId, dir: `${root}data` });
   }
   await auth.load();
+  const alerts = new Alerts(demo ? { notify: async () => {} } : { dir: `${root}data` });
+  await alerts.load();
 
-  const poller = createPoller({ auth, config, history });
-  const server = createDashboard({ getCollector: poller.collector, auth, history, demo, refresh: poller.poll });
+  const onReading = (collector) => alerts.check(buildSnapshot(collector));
+  const poller = createPoller({ auth, config, history, onReading });
+  const server = createDashboard({ getCollector: poller.collector, auth, alerts, history, demo, refresh: poller.poll });
   server.on('error', (err) => {
     console.error(err.code === 'EADDRINUSE' ? `Port ${config.port} is in use. Start with PORT=4778 npm start, or set "port" in config.json.` : err.message);
     process.exit(1);

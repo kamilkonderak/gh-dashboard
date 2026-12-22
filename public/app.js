@@ -127,6 +127,7 @@ function render() {
   $('notice').hidden = signedOut || !nothingYet;
   $('content').hidden = nothingYet;
   $('refresh').hidden = signedOut;
+  $('alerts').hidden = signedOut || data.demo;
   $('repo').parentElement.hidden = nothingYet;
   if (nothingYet) {
     document.title = 'gh-dashboard';
@@ -144,7 +145,7 @@ function render() {
   $('error').textContent = data.auth.refused ? 'GitHub no longer accepts this sign-in. Sign in again to keep the numbers current.' : data.error ? `Showing the last good data. ${data.error}` : '';
   renderRepos();
   renderSummary(jobs);
-  renderAttention(jobs);
+  renderAttention(jobs, runners);
   renderBoard(jobs, runners);
   renderTabs();
   renderList();
@@ -172,7 +173,7 @@ function renderSummary(jobs) {
   ]);
 }
 
-function renderAttention(jobs) {
+function renderAttention(jobs, runners) {
   const items = [];
   const showJobs = (chip, q = '') => { $('search').value = q; setView({ tab: 'jobs', chip, q, limit: 100 }); $('list').scrollIntoView({ block: 'center' }); };
   const stuck = groupBy(jobs.filter(isStuck), (j) => (j.reason.level === 'critical' ? `${j.reason.code}|${j.pool}` : j.reason.code));
@@ -185,10 +186,15 @@ function renderAttention(jobs) {
       offline: `${many} cannot start: every runner for ${names(labels)} is offline.`,
       approval: `${many} ${n === 1 ? 'needs' : 'need'} an environment approval.`,
       idle: `${many} still queued although a matching runner is idle.`,
+      long: `${many} ${n === 1 ? 'has' : 'have'} been ${lower(reason.text)}: ${group.map((j) => (j.runner ? `${j.name} on ${j.runner}` : j.name)).slice(0, 3).join(', ')}${n > 3 ? ` and ${n - 3} more` : ''}.`,
       slow: `${many} running over 3 times longer than usual.`,
     }[reason.code];
     items.push({ level: reason.level, text, action: ['Show', () => showJobs('stuck', reason.text)] });
   }
+  // Runners of a pool that is entirely offline are already named above.
+  const covered = new Set(jobs.filter((j) => j.reason?.code === 'offline').flatMap((j) => data.pools.find((p) => p.key === j.pool)?.runners ?? []));
+  const offline = runners.filter((r) => r.state === 'offline' && !covered.has(r.key)).map((r) => r.name).sort();
+  if (offline.length) items.push({ level: 'info', text: `${plural(offline.length, 'runner')} offline: ${offline.slice(0, 6).join(', ')}${offline.length > 6 ? ` and ${offline.length - 6} more` : ''}.` });
   const replaced = jobs.filter((j) => j.superseded).length;
   if (replaced) items.push({ level: 'info', text: `${plural(replaced, 'job')} ${replaced === 1 ? 'belongs' : 'belong'} to a run that a newer push has replaced. Cancelling those runs would shorten the queue.`, action: ['Show', () => showJobs('replaced')] });
   const blind = data.blind.runners.filter((b) => !view.repo || b.name === view.repo);
@@ -200,6 +206,7 @@ function renderAttention(jobs) {
     i.action && h('button', { type: 'button', onclick: i.action[1], 'aria-label': `Show: ${i.text}` }, i.action[0]),
     i.details && h('details', {}, h('summary', {}, 'Which ones'), h('p', {}, i.help), i.details.map((d) => h('p', { cls: 'quiet' }, `${d.name}: ${d.error}`))))));
 }
+const lower = (s) => s[0].toLowerCase() + s.slice(1);
 const names = (labels) => orderLabels(labels).join(' + ');
 const orderLabels = (labels) => [...labels].sort((a, b) => (b === 'self-hosted') - (a === 'self-hosted'));
 function groupBy(list, key) {
@@ -493,6 +500,41 @@ setInterval(async () => {
   renderAccount();
   if (!answer.auth.flow) await load();
 }, 1000);
+
+// ---------- alerts ----------
+const fields = $('alert-form').elements;
+const MINUTES = ['waitingMinutes', 'runningMinutes'];
+function alertMessage(text, bad) {
+  $('alert-message').hidden = !text;
+  $('alert-message').textContent = text ?? '';
+  $('alert-message').className = bad ? 'banner' : 'quiet';
+}
+$('alerts').addEventListener('click', () => {
+  for (const name of ['offline', 'waiting', 'running']) fields[name].checked = data.alerts[name];
+  for (const name of MINUTES) fields[name].value = data.alerts[name];
+  alertMessage(data.alerts.problem, true);
+  $('alert-settings').showModal();
+});
+$('alert-close').addEventListener('click', () => $('alert-settings').close());
+$('alert-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = Object.fromEntries([...['offline', 'waiting', 'running'].map((n) => [n, fields[n].checked]), ...MINUTES.map((n) => [n, Number(fields[n].value)])]);
+  try {
+    data.alerts = (await post('/api/alerts', body)).alerts;
+    alertMessage('Saved.');
+    await load();
+  } catch (err) {
+    alertMessage(err.message, true);
+  }
+});
+$('alert-test').addEventListener('click', async () => {
+  try {
+    await post('/api/alerts/test');
+    alertMessage('Test sent. It should appear in the corner of your screen.');
+  } catch (err) {
+    alertMessage(err.message, true);
+  }
+});
 
 // ---------- clock and loading ----------
 function tick() {

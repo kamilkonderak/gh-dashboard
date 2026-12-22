@@ -63,15 +63,18 @@ main, .content { display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr)
 dialog { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 20px 24px 24px; width: min(540px, calc(100vw - 32px)); }
 dialog::backdrop { background: rgb(6 20 23 / .55); }
 dialog h2 { font: 700 21px/1.2 var(--figures); }
-#sign-in-close { margin-left: auto; }
-#sign-in-body { display: grid; gap: 14px; justify-items: start; }
+#sign-in-close, #alert-close { margin-left: auto; }
+#sign-in-body, .stack { display: grid; gap: 14px; justify-items: start; }
 #sign-in-body ol { margin: 0; padding-left: 22px; display: grid; gap: 8px; }
 #sign-in-body a:not(.primary) { text-decoration: underline; text-underline-offset: 2px; }
 #sign-in-body .banner { width: 100%; }
-#sign-in-body .check { display: flex; gap: 10px; align-items: flex-start; }
-#sign-in-body .check input { min-height: 0; width: 16px; height: 16px; margin-top: 3px; flex: none; accent-color: var(--accent); }
+.check { display: flex; gap: 10px; align-items: flex-start; }
+.check input[type="checkbox"] { min-height: 0; width: 16px; height: 16px; margin-top: 3px; flex: none; accent-color: var(--accent); }
+.stack .check { align-items: center; }
+.stack .check input[type="checkbox"] { margin-top: 0; }
+.stack input[type="number"] { width: 84px; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; width: 100%; }
-.row input { flex: 1 1 220px; }
+.row input[type="text"] { flex: 1 1 220px; }
 .code { font: 700 44px/1.1 var(--figures); letter-spacing: .06em; user-select: all; }
 
 /* The board: work queues up on the left, against the runners that will take it on the right. */

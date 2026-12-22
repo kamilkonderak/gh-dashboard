@@ -13,6 +13,15 @@ npm start        # http://localhost:4777
 npm run demo     # the same page with made-up data, no token needed
 ```
 
+## Start it at login (macOS)
+
+```sh
+npm run autostart       # on, and starts it now
+npm run autostart:off   # off, and stops it
+```
+
+macOS then starts the dashboard when you log in and again if it crashes. Run `npm run autostart` again after `git pull` or after changing your Node version. Messages go to `data/dashboard.log`.
+
 ## Sign in
 
 Choose **Sign in** at the top right. The page shows a short code; enter it on GitHub and the dashboard fills in. The button then shows your account name, and signing out is behind it.
@@ -29,6 +38,16 @@ On GitHub Enterprise Server, register an OAuth app there with **Enable Device Fl
 - **Jobs, pull requests and issues.** Filter by state, repository or text. Pull requests show the first thing between them and a merge, and how many of their jobs are still in the queue.
 
 The dashboard only reads from GitHub. It never cancels, reruns or merges anything.
+
+## Alerts
+
+The **Alerts** button turns desktop notifications on or off and sets their limits:
+
+- A runner goes offline, for at least a minute.
+- Jobs wait longer than 30 minutes. One notification per backlog, not per job; it can come again once the backlog has been gone for 10 minutes. Jobs held by a concurrency group do not count.
+- A job runs longer than 2 hours. The page marks these jobs too.
+
+Runners that were already offline when the dashboard first saw them are listed on the page without a notification. Alerts need the dashboard to be running, but not the page to be open. On macOS they come from Script Editor, so allow notifications for it if none appear. On Linux they need `notify-send`.
 
 ## Settings
 
@@ -66,7 +85,7 @@ Anything the token cannot see is named on the page rather than silently missing.
 
 The server listens on this computer only and answers only to `localhost`. A sign-in made on the page is saved in `data/auth.json`, unencrypted and readable only by your user account, so it survives a restart. Signing out deletes it. Tokens from the environment or the GitHub CLI are never written to disk, and no token is ever sent to the page.
 
-Queue history is kept for 7 days in `data/`. Git ignores that folder and `config.json`.
+Queue history (7 days) and alert settings are kept in `data/`. Git ignores that folder and `config.json`.
 
 ## Code
 
@@ -77,6 +96,9 @@ src/network.mjs     what a failed connection means, in words
 src/github.mjs      GitHub client: conditional requests, paging, rate limit
 src/collector.mjs   what to read and when
 src/analyze.mjs     why a job is stuck, pools, pull request state
+src/alerts.mjs      what deserves a notification, once
+src/notify.mjs      showing it on macOS or Linux
+src/autostart.mjs   the macOS login item
 src/history.mjs     queue depth and job durations
 src/server.mjs      page and JSON endpoints
 public/             the page

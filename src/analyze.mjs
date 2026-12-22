@@ -1,3 +1,4 @@
+import { duration } from './alerts.mjs';
 import { median } from './history.mjs';
 
 const MINUTE = 60_000;
@@ -7,11 +8,11 @@ const ms = (t) => (t ? Date.parse(t) : null);
 const ownerOf = (repo) => repo.split('/')[0];
 
 /** Turns the collector's raw facts into what the page shows. */
-export function buildSnapshot(c, now = Date.now()) {
+export function buildSnapshot(c, now = Date.now(), { runningMinutes = Infinity } = {}) {
   const runners = collectRunners(c);
   const jobs = collectJobs(c, runners, now);
   const pools = buildPools(jobs, runners);
-  for (const j of jobs) j.reason = explain(j, pools.get(j.pool), now);
+  for (const j of jobs) j.reason = explain(j, pools.get(j.pool), now, runningMinutes);
   const newest = (a, b) => b.updated - a.updated;
   const pulls = c.pulls.items.map((p) => shapePull(p, jobs)).sort(newest);
   const issues = c.issues.items.map(shapeIssue).sort(newest);
@@ -177,13 +178,14 @@ function buildPools(jobs, runners) {
 }
 
 /** Why a job is not running yet, or null when nothing needs saying. */
-function explain(j, pool, now) {
+function explain(j, pool, now, runningMinutes) {
   if (j.unread) return { code: 'unread', level: 'info', text: 'Reading its jobs from GitHub' };
   if (j.status === 'approval') return { code: 'approval', level: 'warning', text: 'Needs an environment approval' };
   if (j.status === 'held') return { code: 'held', level: 'info', text: 'Held by a concurrency group' };
   if (j.status === 'starting') return { code: 'starting', level: 'info', text: 'Between jobs' };
   if (j.status === 'running') {
     const ran = now - j.since;
+    if (ran >= runningMinutes * MINUTE) return { code: 'long', level: 'warning', text: `Running for over ${duration(runningMinutes)}` };
     if (j.typical && ran > 3 * j.typical && ran > 20 * MINUTE) return { code: 'slow', level: 'warning', text: 'Running over 3 times longer than usual' };
     return null;
   }
