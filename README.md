@@ -18,7 +18,7 @@ GitHub shows workflow runs one repository at a time. With many repositories, or 
 
 ## Quick start
 
-You need [Node.js](https://nodejs.org) 20.3 or newer.
+You need [Node.js](https://nodejs.org) 22 or newer.
 
 ```sh
 git clone https://github.com/kamilkonderak/gh-dashboard.git
@@ -136,7 +136,7 @@ NODE_OPTIONS=--use-system-ca npm start   # certificate errors on company network
 NODE_USE_ENV_PROXY=1 npm start           # HTTPS_PROXY is set but not used
 ```
 
-Both work in Node 22.21, 24.5 and newer.
+Both need Node 22.21, 24.5 or newer.
 
 **"Port 4777 is in use."** Another copy is running, perhaps started at login. Stop it, or use `PORT=4778 npm start`.
 
