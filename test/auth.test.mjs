@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -99,6 +100,15 @@ test('checks the client ID and uses the right web address', async () => {
   assert.equal(auth.view().ready, true);
   assert.equal(webUrlFor(API), 'https://github.com');
   assert.equal(webUrlFor('https://git.corp.test/api/v3'), 'https://git.corp.test');
+});
+
+test('demo API uses SHA-256 response ETags', async (t) => {
+  const mock = await startDemoGitHub();
+  t.after(() => mock.close());
+  const response = await fetch(`${mock.url}/user`);
+  const body = await response.text();
+  const expected = `"${createHash('sha256').update(body).digest('hex')}"`;
+  assert.equal(response.headers.get('etag'), expected);
 });
 
 test('from signed out to a full dashboard, then a refused token', async (t) => {
