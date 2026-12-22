@@ -184,7 +184,7 @@ td .quiet { font-size: 13px; overflow-wrap: anywhere; }
 .tip i:not(.key) { display: inline-block; width: 12px; border-top: 2px solid; margin-right: 6px; vertical-align: middle; }
 
 /* Too narrow for one row: the menu gets its own, under the name and the buttons. */
-@media (max-width: 1360px) {
+@media (max-width: 1480px) {
   .pages { order: 1; flex-basis: 100%; margin: 0; }
   .field span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
