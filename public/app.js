@@ -3,7 +3,11 @@ import { PAGES, createStats } from './stats.js';
 
 // ---------- state ----------
 const params = new URLSearchParams(location.hash.slice(1));
-const view = { page: params.get('page') ?? 'queue', days: Number(params.get('days')) || 30, repo: params.get('repo') ?? '', tab: params.get('tab') ?? 'jobs', chip: params.get('state') ?? 'all', hours: Number(params.get('hours')) || 6, q: '', limit: 100, expanded: new Set() };
+// Opens where you left off. The first time that is Actions, which has something to show soonest.
+function lastPage() {
+  try { return localStorage.getItem('page') ?? 'actions'; } catch { return 'actions'; }
+}
+const view = { page: params.get('page') ?? lastPage(), days: Number(params.get('days')) || 30, repo: params.get('repo') ?? '', tab: params.get('tab') ?? 'jobs', chip: params.get('state') ?? 'all', hours: Number(params.get('hours')) || 6, q: '', limit: 100, expanded: new Set() };
 let data = null;
 let past = [];
 let skew = 0;
@@ -12,7 +16,7 @@ const now = () => Date.now() + skew;
 function setView(change) {
   Object.assign(view, change);
   const p = new URLSearchParams();
-  if (view.page !== 'queue') p.set('page', view.page);
+  p.set('page', view.page);
   if (view.repo) p.set('repo', view.repo);
   if (view.tab !== 'jobs') p.set('tab', view.tab);
   if (view.chip !== 'all') p.set('state', view.chip);
@@ -50,15 +54,18 @@ const TABS = {
 if (!TABS[view.tab]) view.tab = 'jobs';
 if (!TABS[view.tab].chips[view.chip]) view.chip = 'all';
 
-if (view.page !== 'queue' && !PAGES[view.page]) view.page = 'queue';
+if (!Object.hasOwn(PAGES, view.page)) view.page = 'actions';
 if (![7, 30, 91].includes(view.days)) view.days = 30;
 const stats = createStats({ view, setView: (change) => { setView(change); stats.load(); }, getData: () => data });
 
 // ---------- page ----------
 function renderPages() {
-  section($('pages'), view.page, () => Object.entries({ queue: 'Queue', ...PAGES }).map(([key, label]) => h('button', {
+  section($('pages'), view.page, () => Object.entries(PAGES).map(([key, label]) => h('button', {
     type: 'button', 'data-key': key, 'aria-current': view.page === key ? 'page' : null,
-    onclick: () => { setView({ page: key }); scrollTo(0, 0); if (key === 'queue') reloadHistory({}); else stats.load(); },
+    onclick: () => {
+      try { localStorage.setItem('page', key); } catch { /* storage is off */ }
+      setView({ page: key }); scrollTo(0, 0); if (key === 'actions') reloadHistory({}); else stats.load();
+    },
   }, label)));
 }
 function render() {
@@ -68,8 +75,8 @@ function render() {
   const signedOut = !data.auth.signedIn && nothingYet;
   $('welcome').hidden = !signedOut;
   $('notice').hidden = signedOut || !nothingYet;
-  $('content').hidden = nothingYet || view.page !== 'queue';
-  $('stats').hidden = nothingYet || view.page === 'queue';
+  $('content').hidden = nothingYet || view.page !== 'actions';
+  $('stats').hidden = nothingYet || view.page === 'actions';
   $('pages').hidden = nothingYet;
   $('refresh').hidden = signedOut;
   $('alerts').hidden = signedOut || data.demo;
@@ -90,7 +97,7 @@ function render() {
   $('error').textContent = data.auth.refused ? 'GitHub no longer accepts this sign-in. Sign in again to keep the numbers current.' : data.error ? `Showing the last good data. ${data.error}` : '';
   renderPages();
   renderRepos();
-  if (view.page !== 'queue') {
+  if (view.page !== 'actions') {
     stats.render();
     tick();
     return;
@@ -295,7 +302,7 @@ async function reloadHistory(change) {
   renderChart();
 }
 function renderChart(jobs = data.jobs.filter(inRepo)) {
-  if (view.page !== 'queue') return;
+  if (view.page !== 'actions') return;
   if ($('chart').matches(':hover') && drawn.get($('ranges')) === JSON.stringify(view.hours)) return; // hold still while it is being read
   const points = [...past, { t: data.now, queued: jobs.filter(isWaiting).length, running: jobs.filter((j) => j.status === 'running').length }];
   section($('ranges'), view.hours, () => Object.entries(RANGES).map(([hours, label]) => h('button', { type: 'button', 'data-key': hours, 'aria-pressed': String(view.hours === Number(hours)), onclick: () => reloadHistory({ hours: Number(hours) }) }, label)));
@@ -505,7 +512,7 @@ async function load() {
     if (!res.ok) throw new Error(next.error);
     data = next;
     skew = data.now - Date.now();
-    if (data.jobs) await (view.page === 'queue' ? loadHistory() : stats.refresh());
+    if (data.jobs) await (view.page === 'actions' ? loadHistory() : stats.refresh());
     render();
   } catch (err) {
     $('error').hidden = false;
@@ -513,13 +520,13 @@ async function load() {
   }
 }
 
-$('repo').addEventListener('change', (e) => { reloadHistory({ repo: e.target.value, limit: 100 }); if (view.page !== 'queue') stats.load(); });
+$('repo').addEventListener('change', (e) => { reloadHistory({ repo: e.target.value, limit: 100 }); if (view.page !== 'actions') stats.load(); });
 $('search').addEventListener('input', (e) => { Object.assign(view, { q: e.target.value, limit: 100 }); if (data?.jobs) { renderList(); tick(); } });
 $('refresh').addEventListener('click', async (e) => {
   e.target.disabled = true;
   await post('/api/refresh').catch(() => {});
   await load();
-  if (view.page !== 'queue') await stats.load();
+  if (view.page !== 'actions') await stats.load();
   e.target.disabled = false;
 });
 function setTheme(theme) {
@@ -537,7 +544,7 @@ $('theme').addEventListener('click', () => {
   setTheme(saved);
   try { localStorage.setItem('theme', saved); } catch { /* storage is off */ }
 });
-addEventListener('resize', () => { if (data?.jobs) view.page === 'queue' ? renderChart() : stats.render(); });
+addEventListener('resize', () => { if (data?.jobs) view.page === 'actions' ? renderChart() : stats.render(); });
 addEventListener('scroll', hideTip, { passive: true });
 setInterval(tick, 1000);
 (async function loop() {

@@ -1,6 +1,7 @@
 import { $, h, hideTip, plural, section, short, showTip, span } from './ui.js';
 
-export const PAGES = { projects: 'Projects', issues: 'Issues', pulls: 'Pull requests', code: 'Code' };
+/** In the order GitHub shows them, after the overview. Actions is drawn by app.js, the rest here. */
+export const PAGES = { projects: 'Projects', code: 'Code', issues: 'Issues', pulls: 'Pull requests', actions: 'Actions' };
 const PERIODS = { 7: '7 days', 30: '30 days', 91: '3 months' };
 const SERIES = {
   created: ['Created', 'in'], resolved: ['Resolved', 'done'], opened: ['Opened', 'in'], merged: ['Merged', 'done'], added: ['Added', 'done'], removed: ['Removed', 'gone'],
@@ -43,7 +44,7 @@ export function createStats({ view, setView, getData }) {
   };
 
   function render() {
-    if (view.page === 'queue' || $('stats').hidden) return; // charts need their real size
+    if (view.page === 'actions' || $('stats').hidden) return; // charts need their real size
     section($('stats-ranges'), view.days, () => Object.entries(PERIODS).map(([d, label]) => h('button', { type: 'button', 'data-key': d, 'aria-pressed': String(view.days === Number(d)), onclick: () => setView({ days: Number(d) }) }, label)));
     document.title = `${PAGES[view.page]}, gh-dashboard`;
     const ready = report && report.days === view.days && report.repo === view.repo;

@@ -91,7 +91,7 @@ dialog h2 { font: 700 21px/1.2 var(--figures); }
 .facts dt { color: var(--quiet); font-size: 14px; }
 .facts dd { margin: 0; font: 700 28px/1.2 var(--figures); }
 .facts dd.quiet { font: 13px/1.4 system-ui, sans-serif; }
-.trio { display: grid; gap: 22px; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); }
+.trio { display: grid; gap: 22px; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); }
 .bars { height: 220px; }
 .trio .bars { height: 170px; }
 .trio .legend { flex-basis: 100%; }
@@ -183,6 +183,10 @@ td .quiet { font-size: 13px; overflow-wrap: anywhere; }
 .tip span { display: block; }
 .tip i:not(.key) { display: inline-block; width: 12px; border-top: 2px solid; margin-right: 6px; vertical-align: middle; }
 
+/* Too narrow for one row: the menu gets its own, under the name and the buttons. */
+@media (max-width: 1240px) {
+  .pages { order: 1; flex-basis: 100%; margin: 0; }
+}
 @media (max-width: 900px) {
   .bar { padding: 10px 16px; } main { padding: 20px 16px 40px; }
   #freshness { margin-left: 0; }

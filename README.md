@@ -4,7 +4,7 @@ See your whole GitHub Actions queue on one page: what is waiting, why it is wait
 
 It runs on your own computer, only reads from GitHub, and has no dependencies to install.
 
-![The queue page: waiting jobs lined up against the runners that can take them](docs/screenshot.png)
+![The Actions page: waiting jobs lined up against the runners that can take them](docs/screenshot.png)
 
 *All screenshots show the built-in demo data.*
 
@@ -36,7 +36,7 @@ Then choose **Sign in** at the top right and enter the code it shows on GitHub. 
 
 ## What you get
 
-### Queue
+### Actions
 
 - **Queue and runners.** One row for each set of runner labels. Waiting jobs are on the left, one block each, coloured by how long they have waited. The runners that can take them are on the right, with their current job and progress.
 - **The reason a job is stuck.** No runner has its labels, all matching runners are offline or busy, it needs an approval, or a concurrency group holds it.
@@ -46,16 +46,16 @@ Then choose **Sign in** at the top right and enter the code it shows on GitHub. 
 
 "Clears in about" is a rough estimate: the usual length of the waiting jobs, divided by the runners that are online.
 
-### Projects, issues, pull requests and code
+### Projects, code, issues and pull requests
 
 ![The projects page: charts for issues, pull requests and lines of code above a table of projects](docs/projects.png)
 
 Pages for the last 7 days, 30 days or 3 months:
 
 - **Projects** compares all repositories with activity. Choose one to see only that one.
+- **Code** shows lines added and removed in merged pull requests, as GitHub counts them. That includes generated files such as lockfiles. It leaves out commits pushed straight to a branch.
 - **Issues** shows created and resolved. Issues closed as "not planned" or "duplicate" are counted separately.
 - **Pull requests** shows opened and merged, and the typical time to merge.
-- **Code** shows lines added and removed in merged pull requests, as GitHub counts them. That includes generated files such as lockfiles. It leaves out commits pushed straight to a branch.
 
 ### Alerts
 
