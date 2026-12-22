@@ -61,7 +61,16 @@ export function createStats({ view, setView, getData }) {
     }
     const r = report;
     const where = `${view.repo ? `${short(view.repo)}, ` : ''}last ${PERIODS[r.days]}`;
-    const [title, text, body] = { projects, issues, pulls, code }[view.page](r);
+    let title;
+    let text;
+    let body;
+    switch (view.page) {
+      case 'projects': [title, text, body] = projects(r); break;
+      case 'issues': [title, text, body] = issues(r); break;
+      case 'pulls': [title, text, body] = pulls(r); break;
+      case 'code': [title, text, body] = code(r); break;
+      default: return;
+    }
     $('stats-title').textContent = title;
     $('stats-text').textContent = `${where[0].toUpperCase()}${where.slice(1)}. ${text}`;
     const { now, ...facts } = r;
