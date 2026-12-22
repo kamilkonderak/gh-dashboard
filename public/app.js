@@ -260,7 +260,7 @@ function slotGrid(slots, key, empty) {
 }
 function runnerSlot(r, job) {
   if (r.state === 'busy' && job) return jobSlot(r.name, job);
-  const text = { busy: 'Busy with a job outside these repositories', idle: 'Idle', offline: 'Offline' }[r.state];
+  const text = { busy: 'Busy, its job is not listed yet', idle: 'Idle', offline: 'Offline' }[r.state];
   return h('div', { cls: `slot ${r.state === 'idle' ? 'free' : r.state}` }, h('div', { cls: 'top' }, h('b', {}, r.name)), h('div', { cls: 'quiet' }, text));
 }
 const hostedSlot = (j) => jobSlot(j.runner ?? 'Runner', j);

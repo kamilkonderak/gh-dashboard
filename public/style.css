@@ -76,7 +76,7 @@ dialog h2 { font: 700 21px/1.2 var(--figures); }
 
 /* The board: work queues up on the left, against the runners that will take it on the right. */
 .board { background: var(--surface); border-radius: 6px; padding: 4px 20px 14px; }
-.lane { display: grid; grid-template-columns: minmax(0, 5fr) 210px minmax(0, 6fr); gap: 20px; padding: 16px 0; border-top: 1px solid var(--line); align-items: center; }
+.lane { display: grid; grid-template-columns: minmax(0, 2fr) 210px minmax(0, 5fr); gap: 20px; padding: 16px 0; border-top: 1px solid var(--line); align-items: start; }
 .lane.heads { border: 0; padding: 12px 0 8px; align-items: end; }
 .lane.heads h2 { font: 700 17px/1.2 var(--figures); }
 .lane.heads > :first-child { text-align: right; }
@@ -89,11 +89,11 @@ dialog h2 { font: 700 21px/1.2 var(--figures); }
 .age1 { background: var(--w1); } .age2 { background: var(--w2); } .age3 { background: var(--w3); } .age4 { background: var(--w4); }
 .heldmark { background: none; border: 2px solid var(--w3); }
 .more { min-height: 26px; padding: 0 8px; font-size: 13px; margin-right: 4px; }
-.pool { border-inline: 1px solid var(--line); padding: 2px 16px; min-height: 62px; display: flex; flex-direction: column; justify-content: center; }
+.pool { border-inline: 1px solid var(--line); padding: 2px 16px; min-height: 62px; align-self: stretch; }
 .pool b { font: 700 28px/1.1 var(--figures); }
 .pool .labels { overflow-wrap: anywhere; font-weight: 600; font-size: 14px; }
 .pool .quiet { font-size: 13px; }
-.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
 .slot { position: relative; min-width: 0; padding: 7px 10px 9px; border-radius: 4px; background: var(--sunk); font-size: 13px; display: grid; gap: 1px; overflow: hidden; }
 .slot .top { display: flex; justify-content: space-between; gap: 8px; }
 .slot .job, .slot .top b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

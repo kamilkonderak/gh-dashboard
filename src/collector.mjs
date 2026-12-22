@@ -2,6 +2,7 @@ import { GitHubError } from './github.mjs';
 import { durationKey } from './history.mjs';
 
 const MINUTE = 60_000;
+const PAGE = 50;
 const ACTIVE = ['queued', 'in_progress', 'waiting', 'pending', 'requested'];
 
 const PR_QUERY = `query($q: String!, $after: String) {
@@ -151,10 +152,10 @@ export class Collector {
   async #pollRuns(repo) {
     const base = `/repos/${repo.name}/actions/runs`;
     try {
-      const { workflow_runs: recent = [] } = await this.github.get(`${base}?per_page=50`);
+      const { workflow_runs: recent = [] } = await this.github.get(`${base}?per_page=${PAGE}`);
       const runs = new Map(recent.map((r) => [r.id, r]));
-      // The latest 50 can miss old queued runs, so ask for each open state when there is a queue.
-      if (repo.active.size || !repo.runsAt || recent.some((r) => r.status !== 'completed')) {
+      // A full page can miss older queued runs, so then ask for each open state as well.
+      if (recent.length >= PAGE && (repo.active.size || !repo.runsAt || recent.some((r) => r.status !== 'completed'))) {
         const lists = await Promise.all(ACTIVE.map((s) => this.github.getAll(`${base}?status=${s}&per_page=100`, 'workflow_runs')));
         for (const r of lists.flat()) {
           const seen = runs.get(r.id);
@@ -171,9 +172,11 @@ export class Collector {
       if (!repo.backfilled) {
         repo.backfilled = true;
         const dayAgo = this.now() - 24 * 60 * MINUTE;
-        this.backfill.push(...recent
+        // In a busy repo the latest runs are mostly still waiting, so look further back for finished ones.
+        const done = active.size && recent.length >= PAGE ? (await this.github.get(`${base}?status=completed&per_page=100`)).workflow_runs ?? [] : recent;
+        this.backfill.push(...done
           .filter((r) => r.status === 'completed' && Date.parse(r.updated_at) > dayAgo)
-          .slice(0, 30)
+          .slice(0, 80)
           .map((run) => ({ repo: repo.name, run })));
       }
     } catch (err) {
@@ -187,7 +190,8 @@ export class Collector {
   async #pollRunners(scope, path) {
     const age = this.now() - scope.runnersAt;
     if (scope.runnersError && age < 10 * MINUTE) return;
-    if (!scope.runners.length && age < MINUTE) return;
+    // Without runners so far, look again soon only where jobs are waiting.
+    if (!scope.runners.length && age < (scope.active?.size ? MINUTE : 10 * MINUTE)) return;
     try {
       scope.runners = await this.github.getAll(path, 'runners');
       scope.runnersError = null;
