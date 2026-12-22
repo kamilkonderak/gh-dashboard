@@ -67,7 +67,7 @@ export function createDemoWorld(now = Date.now(), seed = 7) {
       number++;
       const branch = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').split('-').slice(0, 4).join('-');
       pulls.push({
-        repo, number, title, branch, sha: createHash('sha1').update(title).digest('hex'), author: pick(['mira', 'jonas', 'sol', 'ada-bot']),
+        repo, number, title, branch, sha: createHash('sha256').update(title).digest('hex'), author: pick(['mira', 'jonas', 'sol', 'ada-bot']),
         created: now - (2 + rnd() * 200) * 60 * MIN, updated: now - rnd() * 600 * MIN,
         isDraft: rnd() < 0.15, mergeable: rnd() < 0.15 ? 'CONFLICTING' : 'MERGEABLE',
         review: pick(['APPROVED', 'REVIEW_REQUIRED', 'REVIEW_REQUIRED', 'CHANGES_REQUESTED', null]),
@@ -194,7 +194,7 @@ export async function startDemoGitHub({ now = Date.now, oauth = null } = {}) {
     world.advance(now());
     const reply = (status, body) => {
       const text = JSON.stringify(body);
-      const etag = `"${createHash('sha1').update(text).digest('hex')}"`;
+      const etag = `"${createHash('sha256').update(text).digest('hex')}"`;
       const unchanged = status === 200 && req.headers['if-none-match'] === etag;
       res.writeHead(unchanged ? 304 : status, { 'content-type': 'application/json', etag });
       res.end(unchanged ? undefined : text);
