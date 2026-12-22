@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { explainNetworkError, isNetworkError } from './network.mjs';
 
 const run = promisify(execFile);
 const MINUTE = 60_000;
@@ -112,6 +113,8 @@ export class Auth {
       headers: { accept: 'application/json', 'content-type': 'application/json', 'user-agent': 'gh-dashboard' },
       body: JSON.stringify(fields),
       signal: AbortSignal.timeout(20_000),
+    }).catch((err) => {
+      throw isNetworkError(err) ? new Error(explainNetworkError(err, this.webUrl)) : err;
     });
     const body = await res.json().catch(() => null);
     if (!body || res.status >= 500) throw new Error(`GitHub answered ${res.status}`);

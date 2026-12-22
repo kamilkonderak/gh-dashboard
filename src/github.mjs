@@ -1,3 +1,5 @@
+import { explainNetworkError, isNetworkError } from './network.mjs';
+
 const HOUR = 3600_000;
 
 export class GitHubError extends Error {
@@ -24,6 +26,12 @@ export class GitHub {
     this.blockedUntil = 0;
     this.free = concurrency;
     this.waiting = [];
+    this.stop = new AbortController();
+  }
+
+  /** Ends every request, for when another account takes over. */
+  close() {
+    this.stop.abort(new GitHubError('Stopped', 0));
   }
 
   async #slot(fn) {
@@ -43,7 +51,7 @@ export class GitHub {
       if (Date.now() < this.blockedUntil) {
         throw new GitHubError(`GitHub's rate limit is used up until ${new Date(this.blockedUntil).toLocaleTimeString()}`, 429);
       }
-      const res = await this.fetch(url, {
+      const send = () => this.fetch(url, {
         ...options,
         headers: {
           accept: 'application/vnd.github+json',
@@ -52,7 +60,15 @@ export class GitHub {
           'x-github-api-version': '2022-11-28',
           ...options.headers,
         },
-        signal: AbortSignal.timeout(30_000),
+        signal: AbortSignal.any([this.stop.signal, AbortSignal.timeout(30_000)]),
+      });
+      this.stop.signal.throwIfAborted();
+      const res = await send().catch(async (err) => {
+        if (!isNetworkError(err)) throw err;
+        await new Promise((resolve) => { setTimeout(resolve, 500); }); // a brief drop; every call here only reads
+        return send();
+      }).catch((err) => {
+        throw isNetworkError(err) ? new GitHubError(explainNetworkError(err, url), 0) : err;
       });
       this.#noteLimits(res);
       return res;

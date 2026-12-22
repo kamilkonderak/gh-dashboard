@@ -24,7 +24,7 @@ export function createPoller({ auth, config, history }) {
         const next = await auth.refuse(token);
         if (next && auth.source !== source) changed = true; // fell back to another sign-in, maybe another account
         if (!next) console.error('GitHub refused the sign-in. Sign in again on the page.');
-      } else if (collector.error && collector.error !== lastError) console.error(`GitHub: ${collector.error}`);
+      } else if (!changed && collector.error && collector.error !== lastError) console.error(`GitHub: ${collector.error}`);
       lastError = collector.error;
     } else if (!auth.refused.size) collector = null;
   };
@@ -46,6 +46,7 @@ export function createPoller({ auth, config, history }) {
 
   auth.onChange = () => {
     changed = true;
+    collector?.github.close(); // do not wait for the previous account's reading to finish
     if (!current) poll(); // else the running cycle starts the next one at once
   };
 

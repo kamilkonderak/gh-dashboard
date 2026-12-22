@@ -59,7 +59,7 @@ main, .content { display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr)
 .primary:hover { border-color: var(--ink); text-decoration: none; }
 .welcome { display: grid; gap: 18px; justify-items: start; padding: 9vh 0; }
 .welcome p { max-width: 62ch; font-size: 17px; }
-.welcome p:last-child { font-size: 14px; }
+#welcome p:last-child { font-size: 14px; }
 dialog { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 20px 24px 24px; width: min(540px, calc(100vw - 32px)); }
 dialog::backdrop { background: rgb(6 20 23 / .55); }
 dialog h2 { font: 700 21px/1.2 var(--figures); }

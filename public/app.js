@@ -121,22 +121,27 @@ if (!TABS[view.tab].chips[view.chip]) view.chip = 'all';
 function render() {
   if (!data) return;
   renderAccount();
-  const empty = !data.jobs; // signed out
-  $('welcome').hidden = !empty;
-  $('content').hidden = empty;
-  $('refresh').hidden = empty;
-  $('repo').parentElement.hidden = empty;
-  if (empty) {
+  const nothingYet = !data.updatedAt && !data.jobs?.length;
+  const signedOut = !data.auth.signedIn && nothingYet;
+  $('welcome').hidden = !signedOut;
+  $('notice').hidden = signedOut || !nothingYet;
+  $('content').hidden = nothingYet;
+  $('refresh').hidden = signedOut;
+  $('repo').parentElement.hidden = nothingYet;
+  if (nothingYet) {
     document.title = 'gh-dashboard';
     $('error').hidden = true;
     $('freshness').textContent = '';
+    $('notice-title').textContent = data.error ? 'GitHub could not be read' : 'Reading your repositories';
+    $('notice-text').textContent = data.error ? `${data.error} The dashboard keeps trying.`
+      : data.watching ? `Found ${plural(data.watching, 'repository', 'repositories')}. Reading their queues now; a long queue can take a minute.` : 'Looking up your repositories. The first reading can take a minute.';
     return;
   }
   const jobs = data.jobs.filter(inRepo);
   const runners = data.runners.filter((r) => !view.repo || r.scope === view.repo || r.scope === view.repo.split('/')[0]);
   $('demo').hidden = !data.demo;
   $('error').hidden = !data.error;
-  $('error').textContent = data.auth.refused ? 'GitHub no longer accepts this sign-in. Sign in again to keep the numbers current.' : data.error ? `GitHub could not be read: ${data.error}. Showing the last good data.` : '';
+  $('error').textContent = data.auth.refused ? 'GitHub no longer accepts this sign-in. Sign in again to keep the numbers current.' : data.error ? `Showing the last good data. ${data.error}` : '';
   renderRepos();
   renderSummary(jobs);
   renderAttention(jobs);
@@ -156,9 +161,7 @@ function renderRepos() {
 function renderSummary(jobs) {
   const waiting = jobs.filter(isWaiting);
   const running = jobs.filter((j) => j.status === 'running').length;
-  const reading = !data.updatedAt && !jobs.length;
   document.title = waiting.length ? `${waiting.length} waiting, ${running} running` : 'gh-dashboard';
-  if (reading) return;
   $('headline').textContent = !waiting.length && !running ? 'The queue is empty' : `${plural(waiting.length, 'job')} waiting, ${running} running`;
   const done = data.finished.filter(inRepo);
   const failed = done.filter((j) => j.conclusion === 'failure' || j.conclusion === 'timed_out').length;

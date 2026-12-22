@@ -28,7 +28,11 @@
       <button id="welcome-sign-in" type="button" class="primary">Sign in with GitHub</button>
       <p class="quiet">Already use the GitHub CLI? Run gh auth login in a terminal and this page picks it up.</p>
     </section>
-    <div id="content" class="content">
+    <section id="notice" class="welcome" role="status" hidden>
+      <h1 id="notice-title"></h1>
+      <p id="notice-text" class="quiet"></p>
+    </section>
+    <div id="content" class="content" hidden>
     <section class="summary" aria-label="Summary">
       <h1 id="headline">Reading your repositories</h1>
       <p id="subline" class="quiet">The first pass takes a few seconds.</p>

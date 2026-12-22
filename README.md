@@ -73,6 +73,7 @@ Queue history is kept for 7 days in `data/`. Git ignores that folder and `config
 ```
 src/auth.mjs        sign-in with a code, and which token to use
 src/poller.mjs      the reading cycle, restarted when the account changes
+src/network.mjs     what a failed connection means, in words
 src/github.mjs      GitHub client: conditional requests, paging, rate limit
 src/collector.mjs   what to read and when
 src/analyze.mjs     why a job is stuck, pools, pull request state
