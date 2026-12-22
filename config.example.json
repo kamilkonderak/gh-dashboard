@@ -1,0 +1,8 @@
+{
+  "owners": ["your-login", "your-org"],
+  "repos": [],
+  "exclude": [],
+  "pollSeconds": 20,
+  "activeWithinDays": 30,
+  "port": 4777
+}

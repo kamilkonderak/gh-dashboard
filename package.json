@@ -1,0 +1,14 @@
+{
+  "name": "gh-dashboard",
+  "version": "0.1.0",
+  "description": "Local dashboard for GitHub Actions runners, the job queue, open pull requests and issues",
+  "type": "module",
+  "private": true,
+  "bin": { "gh-dashboard": "src/main.mjs" },
+  "scripts": {
+    "start": "node src/main.mjs",
+    "demo": "node src/main.mjs --demo",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=20" }
+}
