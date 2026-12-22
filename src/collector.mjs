@@ -52,6 +52,7 @@ export class Collector {
     this.lastLists = 0;
     this.updatedAt = null;
     this.error = null;
+    this.unauthorized = false; // GitHub refused the token itself
     this.cycles = 0;
   }
 
@@ -75,6 +76,7 @@ export class Collector {
       this.error = null;
     } catch (err) {
       this.error = err.message;
+      this.unauthorized = err.status === 401;
     }
     this.cycles++;
     this.github.prune();
@@ -285,7 +287,7 @@ export class Collector {
       q += rq;
       r += rr;
     }
-    this.history.addSample({ t: this.now(), q, r, by });
+    this.history.addSample({ t: this.now(), login: this.login, q, r, by });
   }
 
   typicalFor(repo, run, job) {

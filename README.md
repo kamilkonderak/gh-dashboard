@@ -6,14 +6,20 @@ A local dashboard for GitHub Actions runners, the job queue, open pull requests 
 
 ## Start it
 
-You need Node 20 or newer and the [GitHub CLI](https://cli.github.com), signed in with `gh auth login`. There is nothing to install.
+You need Node 20 or newer. There is nothing to install.
 
 ```sh
 npm start        # http://localhost:4777
 npm run demo     # the same page with made-up data, no token needed
 ```
 
-Without the GitHub CLI, pass a token yourself: `GITHUB_TOKEN=... npm start`.
+## Sign in
+
+Choose **Sign in** at the top right. The page shows a short code; enter it on GitHub and the dashboard fills in. The button then shows your account name, and signing out is behind it.
+
+If you skip that, the dashboard uses `GITHUB_TOKEN` or `GH_TOKEN` from the environment, or your [GitHub CLI](https://cli.github.com) sign-in. A sign-in on the page comes first when there are several.
+
+On GitHub Enterprise Server, register an OAuth app there with **Enable Device Flow** ticked. The sign-in window asks for its client ID and links to the form.
 
 ## What it shows
 
@@ -38,28 +44,35 @@ By default it watches every repository your account owns. To change that, copy `
 | `maxJobCallsPerCycle` | 150 | Limit on job lookups per read. A very long queue fills in over several reads |
 | `port` | 4777 | Also settable as `PORT=...` |
 | `apiUrl` | `https://api.github.com` | For GitHub Enterprise Server: `https://HOST/api/v3` |
+| `clientId` | built in | Client ID of another OAuth app to sign in with |
 
 ## Token access
 
 GitHub lists runners only to people with admin access.
 
-| To see | Classic token or `gh` sign-in | Fine-grained token |
+| To see | Page sign-in, `gh` or classic token | Fine-grained token |
 | --- | --- | --- |
 | Jobs, pull requests, issues | `repo` | Actions, Pull requests, Issues, Commit statuses, Checks: read |
 | Runners of a repository | `repo` | Administration: read |
 | Runners of an organization | `admin:org` | Self-hosted runners (organization): read |
 
-For organization runners with the GitHub CLI, run `gh auth refresh -s admin:org`. That scope also allows changes, so a fine-grained token is the tighter choice.
+For organization runners, tick the box in the sign-in window, or run `gh auth refresh -s admin:org` if you use the GitHub CLI.
+
+GitHub has no read-only version of `repo` or of the runner part of `admin:org`, so these also allow changes. The dashboard makes none, but a fine-grained token in `GITHUB_TOKEN` is the tighter choice.
 
 Anything the token cannot see is named on the page rather than silently missing.
 
 ## Privacy
 
-The server listens on this computer only and answers only to `localhost`. The token stays in memory. Queue history is kept for 7 days in `data/`, which git ignores, as it does `config.json`.
+The server listens on this computer only and answers only to `localhost`. A sign-in made on the page is saved in `data/auth.json`, unencrypted and readable only by your user account, so it survives a restart. Signing out deletes it. Tokens from the environment or the GitHub CLI are never written to disk, and no token is ever sent to the page.
+
+Queue history is kept for 7 days in `data/`. Git ignores that folder and `config.json`.
 
 ## Code
 
 ```
+src/auth.mjs        sign-in with a code, and which token to use
+src/poller.mjs      the reading cycle, restarted when the account changes
 src/github.mjs      GitHub client: conditional requests, paging, rate limit
 src/collector.mjs   what to read and when
 src/analyze.mjs     why a job is stuck, pools, pull request state

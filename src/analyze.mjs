@@ -15,7 +15,7 @@ export function buildSnapshot(c, now = Date.now()) {
   const newest = (a, b) => b.updated - a.updated;
   const pulls = c.pulls.items.map((p) => shapePull(p, jobs)).sort(newest);
   const issues = c.issues.items.map(shapeIssue).sort(newest);
-  const finished = c.history.finishedSince(now - HOUR);
+  const finished = c.history.finishedSince(now - HOUR).filter((j) => c.repos.has(j.repo));
   const repos = [...c.repos.values()];
   return {
     now,

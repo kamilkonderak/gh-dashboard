@@ -18,9 +18,17 @@
     <span id="freshness" class="quiet" role="status"></span>
     <button id="refresh" type="button">Refresh</button>
     <button id="theme" type="button">Dark</button>
+    <button id="account" type="button" aria-haspopup="dialog" hidden>Sign in</button>
   </header>
   <main>
     <p id="error" class="banner" role="alert" hidden></p>
+    <section id="welcome" class="welcome" hidden>
+      <h1>Sign in to see your queue</h1>
+      <p class="quiet">The dashboard reads your runners, jobs, pull requests and issues from GitHub. It runs on this computer and changes nothing there.</p>
+      <button id="welcome-sign-in" type="button" class="primary">Sign in with GitHub</button>
+      <p class="quiet">Already use the GitHub CLI? Run gh auth login in a terminal and this page picks it up.</p>
+    </section>
+    <div id="content" class="content">
     <section class="summary" aria-label="Summary">
       <h1 id="headline">Reading your repositories</h1>
       <p id="subline" class="quiet">The first pass takes a few seconds.</p>
@@ -44,7 +52,12 @@
       <div id="chips" class="choices" role="group" aria-label="State"></div>
       <div id="list" role="tabpanel"></div>
     </section>
+    </div>
   </main>
+  <dialog id="sign-in" aria-labelledby="sign-in-title">
+    <div class="panel-head"><h2 id="sign-in-title">GitHub account</h2><button id="sign-in-close" type="button">Close</button></div>
+    <div id="sign-in-body" aria-live="polite"></div>
+  </dialog>
   <div id="tip" class="tip" role="tooltip" hidden></div>
 </body>
 </html>

@@ -120,11 +120,23 @@ if (!TABS[view.tab].chips[view.chip]) view.chip = 'all';
 // ---------- page ----------
 function render() {
   if (!data) return;
+  renderAccount();
+  const empty = !data.jobs; // signed out
+  $('welcome').hidden = !empty;
+  $('content').hidden = empty;
+  $('refresh').hidden = empty;
+  $('repo').parentElement.hidden = empty;
+  if (empty) {
+    document.title = 'gh-dashboard';
+    $('error').hidden = true;
+    $('freshness').textContent = '';
+    return;
+  }
   const jobs = data.jobs.filter(inRepo);
   const runners = data.runners.filter((r) => !view.repo || r.scope === view.repo || r.scope === view.repo.split('/')[0]);
   $('demo').hidden = !data.demo;
   $('error').hidden = !data.error;
-  $('error').textContent = data.error ? `GitHub could not be read: ${data.error}. Showing the last good data.` : '';
+  $('error').textContent = data.auth.refused ? 'GitHub no longer accepts this sign-in. Sign in again to keep the numbers current.' : data.error ? `GitHub could not be read: ${data.error}. Showing the last good data.` : '';
   renderRepos();
   renderSummary(jobs);
   renderAttention(jobs);
@@ -377,12 +389,115 @@ function drawChart(points, W, H) {
   return svg;
 }
 
+// ---------- account ----------
+const post = async (path, body = {}) => {
+  const res = await fetch(path, { method: 'POST', headers: { 'x-gh-dashboard': '1', 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const answer = await res.json();
+  if (!res.ok) throw new Error(answer.error);
+  return answer;
+};
+const signIn = { problem: null, again: false, busy: false };
+let codeShown = false;
+
+function renderAccount() {
+  const { auth, login, demo } = data;
+  $('account').hidden = demo;
+  $('account').textContent = auth.signedIn ? login ?? 'Signed in' : 'Sign in';
+  $('account').setAttribute('aria-label', auth.signedIn ? `GitHub account${login ? `: ${login}` : ''}` : 'Sign in with GitHub');
+  if (!$('sign-in').open) return;
+  if (codeShown && !auth.flow && auth.signedIn) $('sign-in').close(); // GitHub confirmed the code
+  else renderSignIn();
+}
+
+/** Runs one step of the sign-in and shows its problem, if any, in the window. */
+async function step(path, body) {
+  Object.assign(signIn, { problem: null, busy: true });
+  codeShown = false;
+  renderSignIn();
+  try {
+    data.auth = (await post(path, body)).auth;
+  } catch (err) {
+    signIn.problem = err instanceof TypeError ? 'The dashboard server has stopped. Start it again with npm start.' : err.message;
+  }
+  signIn.busy = false;
+  if (path !== '/api/auth/start') await load();
+  renderSignIn();
+}
+
+function renderSignIn() {
+  const { auth, login } = data;
+  const flow = auth.flow;
+  const problem = signIn.problem ?? flow?.problem;
+  const { origin } = location;
+  codeShown = flow?.status === 'waiting';
+  section($('sign-in-body'), [auth, login, signIn], () => {
+    const alert = problem && h('p', { cls: 'banner', role: 'alert' }, problem);
+    if (flow?.status === 'waiting') {
+      const copy = () => navigator.clipboard?.writeText(flow.code).catch(() => {});
+      return [
+        h('p', {}, 'Enter this code on GitHub to finish signing in:'),
+        h('div', { cls: 'code' }, flow.code),
+        h('a', { cls: 'primary', href: flow.url, 'data-key': 'open', onclick: copy }, 'Copy code and open GitHub'),
+        h('p', { cls: 'quiet' }, 'This window closes by itself once GitHub confirms. The code works for another ', h('span', { 'data-left': flow.expiresAt }), '.'),
+        h('button', { type: 'button', 'data-key': 'cancel', onclick: () => step('/api/auth/cancel') }, 'Cancel'),
+      ];
+    }
+    if (auth.signedIn && !signIn.again) {
+      const how = { website: 'You signed in on this page. The sign-in is kept in the data folder on this computer.', environment: 'The token comes from GITHUB_TOKEN or GH_TOKEN, set where the dashboard was started.', cli: 'The dashboard is using your GitHub CLI sign-in.' }[auth.source];
+      return [alert, h('p', {}, login ? ['Signed in as ', h('strong', {}, login), '. '] : null, how),
+        h('div', { cls: 'row' },
+          auth.source === 'website' && h('button', { type: 'button', 'data-key': 'out', onclick: () => step('/api/auth/sign-out') }, 'Sign out'),
+          h('button', { type: 'button', 'data-key': 'again', onclick: () => { signIn.again = true; renderSignIn(); } }, auth.source === 'website' ? 'Sign in again' : 'Sign in with GitHub instead')),
+        auth.source === 'website' && h('p', { cls: 'quiet' }, 'Signing out forgets the sign-in here. To withdraw access as well, ', h('a', { href: `${auth.webUrl}/settings/applications` }, 'revoke the app on GitHub'), '.')];
+    }
+    if (!auth.ready) {
+      const q = new URLSearchParams({ 'oauth_application[name]': 'gh-dashboard', 'oauth_application[url]': origin, 'oauth_application[callback_url]': origin });
+      const input = h('input', { type: 'text', 'aria-label': 'Client ID', placeholder: 'Client ID', autocomplete: 'off', spellcheck: 'false', 'data-key': 'client' });
+      const save = () => step('/api/auth/client', { clientId: input.value });
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
+      return [alert, h('p', {}, 'GitHub needs to know which app is asking, so register this dashboard once. It takes about a minute.'),
+        h('ol', {},
+          h('li', {}, 'Open the ', h('a', { href: `${auth.webUrl}/settings/applications/new?${q}`, 'data-key': 'register' }, 'registration form'), '. The name and addresses are filled in.'),
+          h('li', {}, 'Tick ', h('strong', {}, 'Enable Device Flow'), ' and choose Register application.'),
+          h('li', {}, 'Copy the client ID it shows and paste it here. No client secret is needed.')),
+        h('div', { cls: 'row' }, input, h('button', { type: 'button', cls: 'primary', disabled: signIn.busy, 'data-key': 'save', onclick: save }, 'Save'))];
+    }
+    const orgs = h('input', { type: 'checkbox', 'data-key': 'orgs' });
+    return [alert,
+      h('p', {}, 'GitHub will ask you to allow access to your repositories. It has no read-only choice for private ones, so the request says it can also write. The dashboard only reads.'),
+      h('label', { cls: 'check' }, orgs, h('span', {}, 'Also show runners that belong to an organization. This asks for organization admin access.')),
+      h('div', { cls: 'row' },
+        h('button', { type: 'button', cls: 'primary', disabled: signIn.busy, 'data-key': 'start', onclick: () => step('/api/auth/start', { organizations: orgs.checked }) }, signIn.busy ? 'Getting a code' : 'Sign in with GitHub'),
+        auth.ownClientId && h('button', { type: 'button', 'data-key': 'forget', onclick: () => step('/api/auth/forget-client') }, 'Use another client ID'))];
+  });
+  tick();
+}
+
+function openSignIn() {
+  Object.assign(signIn, { problem: null, again: false });
+  $('sign-in').showModal();
+  renderSignIn();
+}
+$('account').addEventListener('click', openSignIn);
+$('welcome-sign-in').addEventListener('click', openSignIn);
+$('sign-in-close').addEventListener('click', () => $('sign-in').close());
+// While a code is waiting, look for the answer every second instead of every five.
+setInterval(async () => {
+  if (!$('sign-in').open || data?.auth.flow?.status !== 'waiting') return;
+  const answer = await fetch('/api/auth').then((r) => r.json()).catch(() => null);
+  if (!answer || data.auth.flow?.status !== 'waiting') return;
+  data.auth = answer.auth;
+  renderAccount();
+  if (!answer.auth.flow) await load();
+}, 1000);
+
 // ---------- clock and loading ----------
 function tick() {
   for (const el of document.querySelectorAll('[data-since]')) el.textContent = span(now() - Number(el.dataset.since));
   for (const el of document.querySelectorAll('[data-ago]')) el.textContent = `${span(now() - Number(el.dataset.ago))} ago`;
   for (const el of document.querySelectorAll('[data-age]')) el.className = `block ${ageClass(Number(el.dataset.age))}`;
   for (const el of document.querySelectorAll('[data-start]')) el.style.width = `${Math.min(100, (100 * (now() - Number(el.dataset.start))) / Number(el.dataset.typical))}%`;
+  for (const el of document.querySelectorAll('[data-left]')) el.textContent = span(Number(el.dataset.left) - now());
   if (data?.updatedAt) $('freshness').textContent = `Updated ${span(now() - data.updatedAt)} ago`;
 }
 
@@ -393,7 +508,7 @@ async function load() {
     if (!res.ok) throw new Error(next.error);
     data = next;
     skew = data.now - Date.now();
-    await loadHistory();
+    if (data.jobs) await loadHistory();
     render();
   } catch (err) {
     $('error').hidden = false;
@@ -402,10 +517,10 @@ async function load() {
 }
 
 $('repo').addEventListener('change', (e) => reloadHistory({ repo: e.target.value, limit: 100 }));
-$('search').addEventListener('input', (e) => { Object.assign(view, { q: e.target.value, limit: 100 }); if (data) { renderList(); tick(); } });
+$('search').addEventListener('input', (e) => { Object.assign(view, { q: e.target.value, limit: 100 }); if (data?.jobs) { renderList(); tick(); } });
 $('refresh').addEventListener('click', async (e) => {
   e.target.disabled = true;
-  await fetch('/api/refresh', { method: 'POST', headers: { 'x-gh-dashboard': '1' } }).catch(() => {});
+  await post('/api/refresh').catch(() => {});
   await load();
   e.target.disabled = false;
 });
@@ -424,7 +539,7 @@ $('theme').addEventListener('click', () => {
   setTheme(saved);
   try { localStorage.setItem('theme', saved); } catch { /* storage is off */ }
 });
-addEventListener('resize', () => data && renderChart());
+addEventListener('resize', () => data?.jobs && renderChart());
 addEventListener('scroll', hideTip, { passive: true });
 setInterval(tick, 1000);
 (async function loop() {

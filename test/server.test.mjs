@@ -8,13 +8,16 @@ import { createDashboard } from '../src/server.mjs';
 import { GitHub } from '../src/github.mjs';
 import { History } from '../src/history.mjs';
 import { normaliseConfig } from '../src/config.mjs';
+import { Auth } from '../src/auth.mjs';
 import { setup } from './helpers.mjs';
 
 async function serve(t) {
   const { collector, history } = await setup(t);
   await collector.cycle();
   let refreshed = 0;
-  const server = createDashboard({ collector, history, refresh: async () => { refreshed++; } });
+  const auth = new Auth({ apiUrl: collector.config.apiUrl, env: { GITHUB_TOKEN: 'secret-token' } });
+  await auth.load();
+  const server = createDashboard({ getCollector: () => collector, auth, history, refresh: async () => { refreshed++; } });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   t.after(() => server.close());
   const { port } = server.address();
@@ -41,6 +44,8 @@ test('serves the page and data, only under its own name', async (t) => {
   assert.equal(refreshed(), 0);
   assert.equal((await call('/api/refresh', { method: 'POST', headers: { 'x-gh-dashboard': '1' } })).status, 200);
   assert.equal(refreshed(), 1);
+  assert.equal((await call('/api/auth/sign-out', { method: 'POST' })).status, 403);
+  assert.ok(!(await call('/api/state')).body.includes('secret-token'));
 });
 
 const reply = (body, { status = 200, ...headers } = {}) => new Response(status === 304 ? null : JSON.stringify(body), { status, headers });
@@ -87,4 +92,6 @@ test('rejects a config with typos', () => {
   assert.throws(() => normaliseConfig({ owner: ['me'] }), /Unknown setting.*owner/);
   assert.throws(() => normaliseConfig({ repos: ['just-a-name'] }), /owner\/name/);
   assert.throws(() => normaliseConfig({ pollSeconds: 1 }), /pollSeconds/);
+  assert.ok(normaliseConfig().clientId);
+  assert.equal(normaliseConfig({ apiUrl: 'https://git.corp.test/api/v3' }).clientId, '');
 });

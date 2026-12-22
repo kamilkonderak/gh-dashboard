@@ -15,8 +15,25 @@ const HEADERS = {
   'cache-control': 'no-store',
 };
 
+async function readJson(req) {
+  let text = '';
+  for await (const chunk of req) {
+    text += chunk;
+    if (text.length > 4096) throw new Error('Request too large');
+  }
+  return text ? JSON.parse(text) : {};
+}
+
 /** Serves the page and its data. The caller binds it to this computer only. */
-export function createDashboard({ collector, history, demo = false, refresh }) {
+export function createDashboard({ getCollector, auth, history, demo = false, refresh }) {
+  const actions = {
+    '/api/refresh': () => refresh(),
+    '/api/auth/client': (body) => auth.setClientId(body.clientId),
+    '/api/auth/forget-client': () => auth.forgetClientId(),
+    '/api/auth/start': (body) => auth.start({ organizations: body.organizations === true }),
+    '/api/auth/cancel': () => auth.cancel(),
+    '/api/auth/sign-out': () => auth.signOut(),
+  };
   return createServer(async (req, res) => {
     const send = (status, body, type = 'application/json; charset=utf-8') => {
       res.writeHead(status, { ...HEADERS, 'content-type': type });
@@ -27,17 +44,25 @@ export function createDashboard({ collector, history, demo = false, refresh }) {
       const host = (req.headers.host ?? '').replace(/:\d+$/, '');
       if (host !== 'localhost' && host !== '127.0.0.1') return send(403, { error: 'Open the dashboard at http://localhost' });
       const url = new URL(req.url, 'http://localhost');
-      if (req.method === 'POST' && url.pathname === '/api/refresh') {
-        // Only this page can set the header, so other sites cannot trigger polling.
+      if (req.method === 'POST' && Object.hasOwn(actions, url.pathname)) {
+        // Only this page can set the header, so other sites cannot sign anyone in or out.
         if (req.headers['x-gh-dashboard'] !== '1') return send(403, { error: 'Missing header' });
-        await refresh();
-        return send(200, { ok: true });
+        if (demo && url.pathname !== '/api/refresh') return send(400, { error: 'Sign-in is off in the demo' });
+        const body = await readJson(req);
+        try {
+          await actions[url.pathname](body);
+        } catch (err) {
+          return send(400, { error: err.message });
+        }
+        return send(200, { auth: auth.view() });
       }
       if (req.method !== 'GET') return send(405, { error: 'Method not allowed' });
-      if (url.pathname === '/api/state') return send(200, { demo, ...buildSnapshot(collector) });
+      const collector = getCollector();
+      if (url.pathname === '/api/auth') return send(200, { auth: auth.view() });
+      if (url.pathname === '/api/state') return send(200, { demo, now: Date.now(), auth: auth.view(), ...(collector ? buildSnapshot(collector) : {}) });
       if (url.pathname === '/api/history') {
         const hours = Math.min(168, Math.max(1, Number(url.searchParams.get('hours')) || 6));
-        return send(200, { hours, points: history.series({ hours, repo: url.searchParams.get('repo') || null }) });
+        return send(200, { hours, points: !collector ? [] : history.series({ hours, login: collector.login, repo: url.searchParams.get('repo') || null }) });
       }
       const file = Object.hasOwn(FILES, url.pathname) ? FILES[url.pathname] : null;
       if (!file) return send(404, { error: 'Not found' });

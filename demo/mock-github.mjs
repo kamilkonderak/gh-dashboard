@@ -143,7 +143,7 @@ const statusOf = (run) => {
 };
 
 /** Serves the demo world with the same paths and fields as the real GitHub API. */
-export async function startDemoGitHub({ now = Date.now } = {}) {
+export async function startDemoGitHub({ now = Date.now, oauth = null } = {}) {
   const world = createDemoWorld(now());
   const calls = [];
   const server = createServer(async (req, res) => {
@@ -157,6 +157,12 @@ export async function startDemoGitHub({ now = Date.now } = {}) {
       res.writeHead(unchanged ? 304 : status, { 'content-type': 'application/json', etag });
       res.end(unchanged ? undefined : text);
     };
+    if (oauth) {
+      // For tests of the sign-in: { approved, tokens: Set, interval }
+      if (url.pathname === '/login/device/code') return reply(200, { device_code: 'device-secret', user_code: 'WDJB-MJHT', verification_uri: `http://${req.headers.host}/login/device`, expires_in: 900, interval: oauth.interval });
+      if (url.pathname === '/login/oauth/access_token') return reply(200, oauth.approved ? { access_token: [...oauth.tokens][0], token_type: 'bearer', scope: 'repo' } : { error: 'authorization_pending' });
+      if (!oauth.tokens.has((req.headers.authorization ?? '').replace('Bearer ', ''))) return reply(401, { message: 'Bad credentials' });
+    }
     if (url.pathname === '/user') return reply(200, { login: OWNER });
     if (url.pathname === '/user/repos') return reply(200, world.repos);
     if (url.pathname === '/graphql') {

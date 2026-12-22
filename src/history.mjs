@@ -100,12 +100,12 @@ export class History {
   }
 
   /** At most `points` buckets; each keeps its highest queue so short spikes stay visible. */
-  series({ hours, repo = null, points = 240, now = Date.now() }) {
+  series({ hours, repo = null, login = null, points = 240, now = Date.now() }) {
     const from = now - hours * 3600_000;
     const width = (hours * 3600_000) / points;
     const buckets = new Map();
     for (const s of this.samples) {
-      if (s.t < from || s.t > now) continue;
+      if (s.t < from || s.t > now || (login && s.login && s.login !== login)) continue;
       const [queued, running] = repo ? s.by?.[repo] ?? [0, 0] : [s.q, s.r];
       const key = Math.floor((s.t - from) / width);
       const b = buckets.get(key);

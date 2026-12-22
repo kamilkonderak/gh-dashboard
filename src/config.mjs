@@ -1,8 +1,4 @@
 import { readFile } from 'node:fs/promises';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
-const run = promisify(execFile);
 
 export const DEFAULTS = {
   owners: [], // users or orgs; empty means the account the token belongs to
@@ -13,7 +9,11 @@ export const DEFAULTS = {
   maxJobCallsPerCycle: 150,
   port: 4777,
   apiUrl: 'https://api.github.com',
+  clientId: null, // OAuth app behind "Sign in with GitHub"; null means the built-in one on github.com
 };
+
+/** Public identifier of the gh-dashboard OAuth app on github.com. It is not a secret. */
+const GITHUB_COM_CLIENT_ID = 'Ov23lieYPqWep2FK2VoQ';
 
 const REPO = /^[\w.-]+\/[\w.-]+$/;
 const OWNER = /^[\w.-]+$/;
@@ -34,6 +34,8 @@ export function normaliseConfig(input = {}) {
     if (!Number.isFinite(c[key]) || c[key] < min) throw new Error(`"${key}" in config.json must be a number, at least ${min}`);
   }
   c.apiUrl = c.apiUrl.replace(/\/+$/, '');
+  c.clientId ??= c.apiUrl === DEFAULTS.apiUrl ? GITHUB_COM_CLIENT_ID : '';
+  if (typeof c.clientId !== 'string') throw new Error('"clientId" in config.json must be text');
   return c;
 }
 
@@ -47,18 +49,4 @@ export async function loadConfig(path, env = process.env) {
   if (env.PORT) file.port = Number(env.PORT);
   if (env.GITHUB_API_URL) file.apiUrl = env.GITHUB_API_URL;
   return normaliseConfig(file);
-}
-
-/** Token from the environment, else from the GitHub CLI's own sign-in. Never written to disk. */
-export async function findToken(apiUrl, env = process.env) {
-  if (env.GITHUB_TOKEN) return env.GITHUB_TOKEN;
-  if (env.GH_TOKEN) return env.GH_TOKEN;
-  const host = new URL(apiUrl).hostname.replace(/^api\.github\.com$/, 'github.com');
-  try {
-    const { stdout } = await run('gh', ['auth', 'token', '--hostname', host], { timeout: 10_000 });
-    if (stdout.trim()) return stdout.trim();
-  } catch {
-    // gh is missing or signed out; the message below covers both
-  }
-  throw new Error('No GitHub token found. Run "gh auth login", or start with GITHUB_TOKEN=... set.');
 }
