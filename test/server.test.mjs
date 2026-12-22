@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDashboard } from '../src/server.mjs';
@@ -77,8 +77,10 @@ test('stops calling GitHub once the rate limit is used up', async () => {
 test('history survives a restart and a half-written line', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'ghd-'));
   const now = Date.now();
+  await chmod(dir, 0o755);
   const a = new History(dir);
   await a.load();
+  if (process.platform !== 'win32') assert.equal((await stat(dir)).mode & 0o777, 0o700);
   a.addSample({ t: now - 1000, q: 5, r: 2, by: { 'me/a': [5, 2] } });
   a.addJob('me/a', 'CI', { id: 1, name: 'build', status: 'completed', conclusion: 'success', runner_name: 'r', started_at: new Date(now - 60_000).toISOString(), completed_at: new Date(now).toISOString() });
   await a.flush();

@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const DAY = 86400_000;
@@ -24,6 +24,7 @@ export class History {
   async load() {
     if (!this.dir) return;
     await mkdir(this.dir, { recursive: true });
+    await chmod(this.dir, 0o700); // names of private repos are kept here, so keep other users out
     const cutoff = Date.now() - this.keep;
     this.samples = (await this.#read('samples')).filter((s) => s.t > cutoff);
     for (const j of await this.#read('jobs')) if (j.end > cutoff) this.jobs.set(j.id, j);

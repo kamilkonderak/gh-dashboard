@@ -1,122 +1,176 @@
 # gh-dashboard
 
-A local dashboard for GitHub Actions runners, the job queue, open pull requests and open issues, across all your repositories.
+See your whole GitHub Actions queue on one page: what is waiting, why it is waiting, and what every runner is doing. It also covers open pull requests and issues, and shows what got done in each project.
 
-![The dashboard with demo data](docs/screenshot.png)
+It runs on your own computer, only reads from GitHub, and has no dependencies to install.
 
-## Start it
+![The queue page: waiting jobs lined up against the runners that can take them](docs/screenshot.png)
 
-You need Node 20 or newer. There is nothing to install.
+*All screenshots show the built-in demo data.*
+
+## Why
+
+GitHub shows workflow runs one repository at a time. With many repositories, or a few self-hosted runners and a long queue, it is hard to answer simple questions:
+
+- How many jobs are waiting, and for which runners?
+- Is this job slow, or can it never start because its runner is offline?
+- Which pull requests are ready to merge, and which still have jobs in the queue?
+
+## Quick start
+
+You need [Node.js](https://nodejs.org) 20.3 or newer.
 
 ```sh
-npm start        # http://localhost:4777
-npm run demo     # the same page with made-up data, no token needed
+git clone https://github.com/kamilkonderak/gh-dashboard.git
+cd gh-dashboard
+npm run demo
 ```
 
-## Start it at login (macOS)
+Then open the dashboard, with made-up data, at http://localhost:4777. You do not need a GitHub account for this. When you want your own data, stop it with Ctrl+C and run:
 
 ```sh
-npm run autostart       # on, and starts it now
-npm run autostart:off   # off, and stops it
+npm start
 ```
 
-macOS then starts the dashboard when you log in and again if it crashes. Run `npm run autostart` again after `git pull` or after changing your Node version. Messages go to `data/dashboard.log`.
+Then choose **Sign in** at the top right and enter the code it shows on GitHub. The first reading can take a minute or two.
 
-## Sign in
+## What you get
 
-Choose **Sign in** at the top right. The page shows a short code; enter it on GitHub and the dashboard fills in. The button then shows your account name, and signing out is behind it.
+### Queue
 
-If you skip that, the dashboard uses `GITHUB_TOKEN` or `GH_TOKEN` from the environment, or your [GitHub CLI](https://cli.github.com) sign-in. A sign-in on the page comes first when there are several.
+- **Queue and runners.** One row for each set of runner labels. Waiting jobs are on the left, one block each, coloured by how long they have waited. The runners that can take them are on the right, with their current job and progress.
+- **The reason a job is stuck.** No runner has its labels, all matching runners are offline or busy, it needs an approval, or a concurrency group holds it.
+- **What needs you.** Offline runners, jobs that run far too long, and jobs of runs that a newer push has replaced.
+- **Queue over time.** Waiting and running jobs for up to 7 days.
+- **Open jobs, pull requests and issues.** Each pull request shows the first thing between it and a merge, and how many of its jobs are still queued.
 
-On GitHub Enterprise Server, register an OAuth app there with **Enable Device Flow** ticked. The sign-in window asks for its client ID and links to the form.
+"Clears in about" is a rough estimate: the usual length of the waiting jobs, divided by the runners that are online.
 
-## What it shows
+### Projects, issues, pull requests and code
 
-- **Queue and runners.** One row per set of runner labels: waiting jobs on the left (darker means a longer wait), the runners that can take them on the right, with what each one is doing. "Clears in about" adds up how long the waiting jobs usually take and divides by the runners that are online. It ignores jobs that have not been listed yet, so treat it as a rough figure.
-- **What needs you.** Jobs no runner can take, offline runners, environment approvals, jobs running far longer than usual, and runs that a newer push has replaced.
-- **Queue over time.** Waiting and running jobs for up to 7 days. It is recorded only while the dashboard is running.
-- **Jobs, pull requests and issues.** Filter by state, repository or text. Pull requests show the first thing between them and a merge, and how many of their jobs are still in the queue.
+![The projects page: charts for issues, pull requests and lines of code above a table of projects](docs/projects.png)
 
-## Statistics
+Pages for the last 7 days, 30 days or 3 months:
 
-The other pages cover the last 7 days, 30 days or 3 months, for all repositories or the one chosen at the top:
+- **Projects** compares all repositories with activity. Choose one to see only that one.
+- **Issues** shows created and resolved. Issues closed as "not planned" or "duplicate" are counted separately.
+- **Pull requests** shows opened and merged, and the typical time to merge.
+- **Code** shows lines added and removed in merged pull requests, as GitHub counts them. That includes generated files such as lockfiles. It leaves out commits pushed straight to a branch.
 
-- **Projects.** Every repository with activity, side by side. Sort by any column, or choose a project to see only that one.
-- **Issues.** Created and resolved. Issues closed as "not planned" or "duplicate" are counted separately.
-- **Pull requests.** Opened, merged and closed without merging, and the typical time to merge.
-- **Code.** Lines added and removed in merged pull requests, as GitHub counts them. That includes generated files such as lockfiles, and leaves out commits pushed straight to a branch.
+### Alerts
 
-![The Projects page with demo data](docs/projects.png)
+Desktop notifications, once for each event, when a runner goes offline, jobs wait longer than 30 minutes, or a job runs longer than 2 hours. The **Alerts** button changes the limits, turns them off, or sends a test.
 
-The first time, reading three months of history takes from seconds to a few minutes. The page says how far back it has got. After that only changes are read, every two minutes. Days follow this computer's clock.
+They work while the dashboard is running, even with the page closed. On macOS they come from Script Editor, so allow notifications for it if none appear. On Linux they need `notify-send`. Windows is not supported yet.
 
-The dashboard only reads from GitHub. It never cancels, reruns or merges anything.
+## Access to GitHub
 
-## Alerts
+The dashboard uses the first of these it finds:
 
-The **Alerts** button turns desktop notifications on or off and sets their limits:
+1. A sign-in made on the page.
+2. `GITHUB_TOKEN` or `GH_TOKEN` in the environment.
+3. Your [GitHub CLI](https://cli.github.com) sign-in.
 
-- A runner goes offline, for at least a minute.
-- Jobs wait longer than 30 minutes. One notification per backlog, not per job; it can come again once the backlog has been gone for 10 minutes. Jobs held by a concurrency group do not count.
-- A job runs longer than 2 hours. The page marks these jobs too.
+| To see | Page sign-in, GitHub CLI or classic token | Fine-grained token |
+| --- | --- | --- |
+| Jobs, pull requests, issues | `repo` | Read access to Actions, Checks, Commit statuses, Issues, Pull requests |
+| Runners of a repository | `repo` | Read access to Administration |
+| Runners of an organization | `admin:org` | Read access to the organization's self-hosted runners |
 
-Runners that were already offline when the dashboard first saw them are listed on the page without a notification. Alerts need the dashboard to be running, but not the page to be open. On macOS they come from Script Editor, so allow notifications for it if none appear. On Linux they need `notify-send`.
+**GitHub has no read-only version of `repo` or of the runner part of `admin:org`.** Its consent page will therefore say that the app can also write. The dashboard never does, but if you want GitHub to enforce that, use a fine-grained token:
+
+```sh
+GITHUB_TOKEN=github_pat_... npm start
+```
+
+GitHub lists self-hosted runners only to people with admin access. Where yours are hidden, the page says so.
+
+The page sign-in uses an OAuth app registered by this project's maintainer. It only identifies the dashboard: there is no server behind it, and your token goes from GitHub straight to your computer. To use your own app, register one with **Enable Device Flow** ticked and set `clientId`. Some organizations have to approve an OAuth app before it can see their repositories.
+
+## Your data
+
+- The dashboard talks only to GitHub. It sends no usage data anywhere.
+- It listens on `localhost` only, so other computers cannot reach it. Other programs and users on the same computer can open the page while it runs.
+- A sign-in made on the page is saved unencrypted in `data/auth.json`, inside a folder only your user account can read. Signing out deletes it, and you can also [revoke the app on GitHub](https://github.com/settings/applications).
+- Tokens from the environment or the GitHub CLI are never saved.
+- `data/` also keeps the queue history, statistics and alert settings. That includes repository names and the titles of issues and pull requests, private ones too. Git ignores the folder. Delete it to start afresh.
 
 ## Settings
 
-By default it watches every repository your account owns. To change that, copy `config.example.json` to `config.json`:
+By default the dashboard watches every repository your account owns. To change that, copy `config.example.json` to `config.json`, edit it and restart.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `owners` | your account | Users and organizations to watch |
 | `repos` | none | Extra `owner/name` repositories. Without `owners`, only these are watched |
 | `exclude` | none | `owner/name` repositories to leave out |
-| `pollSeconds` | 20 | Time between reads |
-| `activeWithinDays` | 30 | Repositories pushed to more recently are read every time, quiet ones every 10 minutes |
-| `maxJobCallsPerCycle` | 150 | Limit on job lookups per read. A very long queue fills in over several reads |
+| `pollSeconds` | 20 | Seconds between readings |
+| `activeWithinDays` | 30 | Repositories pushed to within this time are read every time, others every 10 minutes |
+| `maxJobCallsPerCycle` | 150 | Most job lookups in one reading. A very long queue fills in over several |
 | `port` | 4777 | Also settable as `PORT=...` |
 | `apiUrl` | `https://api.github.com` | For GitHub Enterprise Server: `https://HOST/api/v3` |
-| `clientId` | built in | Client ID of another OAuth app to sign in with |
+| `clientId` | built in | Client ID of your own OAuth app. Needed for the page sign-in on Enterprise Server |
 
-## Token access
+## Start it when you log in (macOS)
 
-GitHub lists runners only to people with admin access.
-
-| To see | Page sign-in, `gh` or classic token | Fine-grained token |
-| --- | --- | --- |
-| Jobs, pull requests, issues | `repo` | Actions, Pull requests, Issues, Commit statuses, Checks: read |
-| Runners of a repository | `repo` | Administration: read |
-| Runners of an organization | `admin:org` | Self-hosted runners (organization): read |
-
-For organization runners, tick the box in the sign-in window, or run `gh auth refresh -s admin:org` if you use the GitHub CLI.
-
-GitHub has no read-only version of `repo` or of the runner part of `admin:org`, so these also allow changes. The dashboard makes none, but a fine-grained token in `GITHUB_TOKEN` is the tighter choice.
-
-Anything the token cannot see is named on the page rather than silently missing.
-
-## Privacy
-
-The server listens on this computer only and answers only to `localhost`. A sign-in made on the page is saved in `data/auth.json`, unencrypted and readable only by your user account, so it survives a restart. Signing out deletes it. Tokens from the environment or the GitHub CLI are never written to disk, and no token is ever sent to the page.
-
-Queue history (7 days), statistics (about 6 months, with issue and pull request titles) and alert settings are kept in `data/`. Git ignores that folder and `config.json`.
-
-## Code
-
-```
-src/auth.mjs        sign-in with a code, and which token to use
-src/poller.mjs      the reading cycle, restarted when the account changes
-src/network.mjs     what a failed connection means, in words
-src/github.mjs      GitHub client: conditional requests, paging, rate limit
-src/collector.mjs   what to read and when
-src/analyze.mjs     why a job is stuck, pools, pull request state
-src/alerts.mjs      what deserves a notification, once
-src/notify.mjs      showing it on macOS or Linux
-src/autostart.mjs   the macOS login item
-src/activity.mjs    issues, pull requests and lines of code over time
-src/history.mjs     queue depth and job durations
-src/server.mjs      page and JSON endpoints
-public/             the page
-demo/               a fake GitHub, also used by the tests
+```sh
+npm run autostart       # turn on, and start it now
+npm run autostart:off   # turn off, and stop it
 ```
 
-Run the tests with `npm test`.
+Run the first command again after an update or a change of Node version. Messages go to `data/dashboard.log`.
+
+## Updating
+
+```sh
+git pull
+npm start
+```
+
+## If something goes wrong
+
+**"Could not connect to api.github.com", but the browser works.** A VPN, proxy or security tool is treating Node differently. The message shows the exact reason. Depending on it, one of these may help:
+
+```sh
+NODE_OPTIONS=--use-system-ca npm start   # certificate errors on company networks
+NODE_USE_ENV_PROXY=1 npm start           # HTTPS_PROXY is set but not used
+```
+
+Both work in Node 22.21, 24.5 and newer.
+
+**"Port 4777 is in use."** Another copy is running, perhaps started at login. Stop it, or use `PORT=4778 npm start`.
+
+**An organization's repositories or runners are missing.** Add the organization to `owners`. For its runners, also tick the box in the sign-in window. If they still do not appear, an owner may have to approve the app.
+
+**The statistics look too low.** The first reading of three months takes a while, and the page says how far back it has got.
+
+## How it works
+
+A small Node server reads the GitHub API and serves the page. It asks GitHub only for what changed where it can: unchanged answers do not count towards the hourly request limit, and it slows down when little of that limit is left.
+
+```
+src/collector.mjs   reads runs, jobs, runners, open pull requests and issues
+src/activity.mjs    reads finished work for the statistics
+src/analyze.mjs     works out why a job is stuck and what blocks a pull request
+src/alerts.mjs      decides what deserves a notification
+src/auth.mjs        sign-in, and which token to use
+src/server.mjs      serves the page and its data
+public/             the page, plain JavaScript without a build step
+demo/               a fake GitHub, used by the demo and the tests
+```
+
+## Contributing
+
+Bug reports and pull requests are welcome. For a larger change, please open an issue first.
+
+```sh
+npm test
+```
+
+Three things to keep: no dependencies, nothing that changes data on GitHub without asking first, and only made-up names in the demo, tests and screenshots.
+
+Report security problems privately, as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE). This project is not affiliated with or endorsed by GitHub.

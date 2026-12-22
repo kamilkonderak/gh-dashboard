@@ -1,10 +1,20 @@
 {
   "name": "gh-dashboard",
   "version": "0.1.0",
-  "description": "Local dashboard for GitHub Actions runners, the job queue, open pull requests and issues",
+  "description": "See your GitHub Actions queue, runners, pull requests and project statistics on one local page",
   "type": "module",
   "private": true,
-  "bin": { "gh-dashboard": "src/main.mjs" },
+  "license": "MIT",
+  "author": "Kamil Konderak",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kamilkonderak/gh-dashboard.git"
+  },
+  "homepage": "https://github.com/kamilkonderak/gh-dashboard#readme",
+  "bugs": "https://github.com/kamilkonderak/gh-dashboard/issues",
+  "bin": {
+    "gh-dashboard": "src/main.mjs"
+  },
   "scripts": {
     "start": "node src/main.mjs",
     "demo": "node src/main.mjs --demo",
@@ -12,5 +22,7 @@
     "autostart:off": "node src/autostart.mjs off",
     "test": "node --test"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20.3"
+  }
 }
