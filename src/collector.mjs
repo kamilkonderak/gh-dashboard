@@ -39,6 +39,14 @@ const ISSUE_QUERY = `query($q: String!, $after: String) {
 
 const denied = (err) => err instanceof GitHubError && (err.status === 403 || err.status === 404);
 
+/** One search per owner or repo: GitHub reads several of these in one search as "all of them". */
+export function searchScopes({ owners, repos }, login) {
+  return [
+    ...(owners.length || repos.length ? owners : [login]).map((o) => `user:${o}`),
+    ...repos.filter((r) => !owners.some((o) => r.toLowerCase().startsWith(`${o.toLowerCase()}/`))).map((r) => `repo:${r}`),
+  ];
+}
+
 /** Polls GitHub and holds the raw facts. Everything derived from them lives in analyze.mjs. */
 export class Collector {
   constructor({ github, config, history, now = Date.now }) {
@@ -239,12 +247,7 @@ export class Collector {
   }
 
   async #pollLists() {
-    const { owners, repos } = this.config;
-    // One search per owner or repo: GitHub reads several of these in one search as "all of them".
-    const scopes = [
-      ...(owners.length || repos.length ? owners : [this.login]).map((o) => `user:${o}`),
-      ...repos.filter((r) => !owners.some((o) => r.toLowerCase().startsWith(`${o.toLowerCase()}/`))).map((r) => `repo:${r}`),
-    ];
+    const scopes = searchScopes(this.config, this.login);
     const skip = new Set(this.config.exclude.map((n) => n.toLowerCase()));
     const load = async (target, kind, query) => {
       try {

@@ -1,10 +1,13 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { RANGES } from './activity.mjs';
 import { buildSnapshot } from './analyze.mjs';
 
 const FILES = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  '/stats.js': ['stats.js', 'text/javascript; charset=utf-8'],
+  '/ui.js': ['ui.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
 };
 const PUBLIC = new URL('../public/', import.meta.url);
@@ -25,7 +28,7 @@ async function readJson(req) {
 }
 
 /** Serves the page and its data. The caller binds it to this computer only. */
-export function createDashboard({ getCollector, auth, alerts, history, demo = false, refresh }) {
+export function createDashboard({ getCollector, auth, alerts, activity, history, demo = false, refresh }) {
   const actions = {
     '/api/refresh': () => refresh(),
     '/api/auth/client': (body) => auth.setClientId(body.clientId),
@@ -65,6 +68,11 @@ export function createDashboard({ getCollector, auth, alerts, history, demo = fa
       if (url.pathname === '/api/history') {
         const hours = Math.min(168, Math.max(1, Number(url.searchParams.get('hours')) || 6));
         return send(200, { hours, points: !collector ? [] : history.series({ hours, login: collector.login, repo: url.searchParams.get('repo') || null }) });
+      }
+      if (url.pathname === '/api/activity') {
+        const days = Number(url.searchParams.get('days'));
+        const report = collector && activity.report({ login: collector.login, config: collector.config, days: Object.hasOwn(RANGES, days) ? days : 30, repo: url.searchParams.get('repo') ?? '' });
+        return send(200, { report: report || null, error: activity.error });
       }
       const file = Object.hasOwn(FILES, url.pathname) ? FILES[url.pathname] : null;
       if (!file) return send(404, { error: 'Not found' });

@@ -133,7 +133,49 @@ export function createDemoWorld(now = Date.now(), seed = 7) {
     tick(t);
   };
   advance(now);
-  return { repos, runners, runs, pulls, advance, rnd };
+  return { repos, runners, runs, pulls, advance, rnd, past: createPast(now) };
+}
+
+/** Four months of finished work, for the statistics pages. */
+function createPast(now) {
+  const rnd = random(21);
+  const share = { 'checkout-api': 4, storefront: 5, 'ml-ranking': 1.5, 'infra-live': 2, 'design-kit': 0.7 };
+  const items = [];
+  let n = 1000;
+  for (let day = 120; day >= 0; day--) {
+    const quiet = [0, 6].includes(new Date(now - day * 1440 * MIN).getDay()) ? 0.2 : 1;
+    for (const [repo, weight] of Object.entries(share)) {
+      for (const kind of ['pr', 'issue']) {
+        const count = Math.floor(weight * quiet * (kind === 'pr' ? 1 : 0.8) * (1.4 - day / 150) * rnd() * 1.6 + rnd() * 0.5);
+        for (let i = 0; i < count; i++) {
+          const created = now - (day + rnd()) * 1440 * MIN;
+          const closed = created + (kind === 'pr' ? 20 : 90) * 60 * MIN * rnd() ** 2 * 3;
+          const size = Math.floor(8 * Math.exp(rnd() * 4.6));
+          n++;
+          items.push({
+            kind, id: `${kind}-${n}`, number: n, repo, title: TITLES[repo][n % TITLES[repo].length], created, closed: closed < now && rnd() < 0.9 ? closed : null,
+            merged: rnd() < 0.92, dropped: rnd() < 0.15, added: size, removed: Math.floor(size * rnd() * 0.9), files: 1 + Math.floor(size / 40), by: ['mira', 'jonas', 'sol'][n % 3],
+          });
+        }
+      }
+    }
+  }
+  return items;
+}
+
+function searchPast(world, { q, first, after }) {
+  const [, from, to] = /updated:(\S+)\.\.(\S+)/.exec(q).map((t) => Date.parse(t));
+  const kind = q.includes('is:pr') ? 'pr' : 'issue';
+  const hits = world.past.filter((i) => i.kind === kind && (i.closed ?? i.created) >= from && (i.closed ?? i.created) <= to).sort((a, b) => (a.closed ?? a.created) - (b.closed ?? b.created));
+  const at = Number(after ?? 0);
+  const reachable = Math.min(1000, hits.length);
+  const nodes = hits.slice(at, Math.min(reachable, at + first)).map((i) => ({
+    id: i.id, number: i.number, title: i.title, url: `https://github.com/${OWNER}/${i.repo}/${kind === 'pr' ? 'pull' : 'issues'}/${i.number}`,
+    createdAt: iso(i.created), closedAt: i.closed && iso(i.closed), author: { login: i.by }, repository: { nameWithOwner: `${OWNER}/${i.repo}` },
+    ...(kind === 'pr' ? { mergedAt: i.closed && i.merged ? iso(i.closed) : null, additions: i.added, deletions: i.removed, changedFiles: i.files }
+      : { stateReason: i.closed ? (i.dropped ? 'NOT_PLANNED' : 'COMPLETED') : null }),
+  }));
+  return { issueCount: hits.length, pageInfo: { hasNextPage: at + first < reachable, endCursor: String(at + first) }, nodes };
 }
 
 const statusOf = (run) => {
@@ -168,7 +210,8 @@ export async function startDemoGitHub({ now = Date.now, oauth = null } = {}) {
     if (url.pathname === '/graphql') {
       let body = '';
       for await (const chunk of req) body += chunk;
-      return reply(200, { data: { search: search(world, JSON.parse(body).variables.q, now()) } });
+      const { variables } = JSON.parse(body);
+      return reply(200, { data: { search: variables.q.includes('updated:') ? searchPast(world, variables) : search(world, variables.q, now()) } });
     }
     const m = /^\/repos\/([^/]+)\/([^/]+)\/actions\/(runs|runners)(?:\/(\d+)\/jobs)?$/.exec(url.pathname);
     if (!m || m[1] !== OWNER) return reply(404, { message: 'Not Found' });

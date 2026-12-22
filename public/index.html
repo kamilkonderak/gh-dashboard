@@ -12,6 +12,7 @@
   <header class="bar">
     <strong class="brand">gh-dashboard</strong>
     <span id="demo" class="tag" hidden>Demo data</span>
+    <nav id="pages" class="pages" aria-label="Pages" hidden></nav>
     <label class="field">Repository
       <select id="repo"><option value="">All repositories</option></select>
     </label>
@@ -57,6 +58,14 @@
       <div id="chips" class="choices" role="group" aria-label="State"></div>
       <div id="list" role="tabpanel"></div>
     </section>
+    </div>
+    <div id="stats" class="content" hidden>
+      <section class="summary stats-head">
+        <div><h1 id="stats-title">Reading your statistics</h1><p id="stats-text" class="quiet"></p></div>
+        <div id="stats-ranges" class="choices" role="group" aria-label="Period"></div>
+      </section>
+      <p id="stats-note" class="note" role="status" hidden></p>
+      <div id="stats-body" class="content"></div>
     </div>
   </main>
   <dialog id="sign-in" aria-labelledby="sign-in-title">

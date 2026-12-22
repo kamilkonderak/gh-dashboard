@@ -1,45 +1,9 @@
-const $ = (id) => document.getElementById(id);
-const MIN = 60_000;
-const SVG = 'http://www.w3.org/2000/svg';
-
-/** Builds elements with text nodes only: names from GitHub never become markup. */
-function h(tag, props = {}, ...kids) {
-  const svg = ['svg', 'path', 'line', 'circle', 'text', 'rect', 'g'].includes(tag);
-  const el = svg ? document.createElementNS(SVG, tag) : document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (v === null || v === undefined || v === false) continue;
-    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (k === 'href') { if (/^https?:\/\//.test(v)) { el.href = v; el.target = '_blank'; el.rel = 'noopener noreferrer'; } }
-    else if (k === 'tip') withTip(el, v);
-    else el.setAttribute(k === 'cls' ? 'class' : k, v === true ? '' : v);
-  }
-  el.append(...kids.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false).map((x) => (x instanceof Node ? x : String(x))));
-  return el;
-}
-
-const ICONS = {
-  critical: 'M8 1.5 15 14H1ZM8 6v4M8 11.8v.4', warning: 'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM8 4.5v4.2M8 11v.4',
-  info: 'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM8 4.5V8l2.5 2', good: 'M2.5 8.5 6.5 12.5 13.5 4', running: 'M4.5 2.5 13 8 4.5 13.5Z',
-};
-const icon = (name) => h('svg', { cls: 'icon', viewBox: '0 0 16 16', 'aria-hidden': 'true' },
-  h('path', { d: ICONS[name], fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
-
-const plural = (n, one, many = `${one}s`) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
-function span(ms) {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  if (s < 60) return `${s} s`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m} min`;
-  const hours = Math.floor(m / 60);
-  if (hours < 48) return m % 60 ? `${hours} h ${m % 60} min` : `${hours} h`;
-  return `${Math.floor(hours / 24)} days`;
-}
-const roughly = (ms) => span(Math.max(1, Math.round(ms / MIN)) * MIN);
-const short = (repo) => repo.split('/')[1];
+import { $, MIN, drawn, h, hideTip, icon, plural, roughly, section, short, showTip, span } from './ui.js';
+import { PAGES, createStats } from './stats.js';
 
 // ---------- state ----------
 const params = new URLSearchParams(location.hash.slice(1));
-const view = { repo: params.get('repo') ?? '', tab: params.get('tab') ?? 'jobs', chip: params.get('state') ?? 'all', hours: Number(params.get('hours')) || 6, q: '', limit: 100, expanded: new Set() };
+const view = { page: params.get('page') ?? 'queue', days: Number(params.get('days')) || 30, repo: params.get('repo') ?? '', tab: params.get('tab') ?? 'jobs', chip: params.get('state') ?? 'all', hours: Number(params.get('hours')) || 6, q: '', limit: 100, expanded: new Set() };
 let data = null;
 let past = [];
 let skew = 0;
@@ -48,45 +12,14 @@ const now = () => Date.now() + skew;
 function setView(change) {
   Object.assign(view, change);
   const p = new URLSearchParams();
+  if (view.page !== 'queue') p.set('page', view.page);
   if (view.repo) p.set('repo', view.repo);
   if (view.tab !== 'jobs') p.set('tab', view.tab);
   if (view.chip !== 'all') p.set('state', view.chip);
   if (view.hours !== 6) p.set('hours', view.hours);
+  if (view.days !== 30) p.set('days', view.days);
   history.replaceState(null, '', `#${p}`);
   render();
-}
-
-/** Redraws a section only when what it shows changed, and keeps keyboard focus in place. */
-const drawn = new Map();
-function section(el, signature, build) {
-  const sig = JSON.stringify(signature);
-  if (drawn.get(el) === sig) return;
-  drawn.set(el, sig);
-  const focus = el.contains(document.activeElement) ? document.activeElement.dataset.key : null;
-  el.replaceChildren(...[build()].flat(Infinity).filter(Boolean));
-  if (focus) el.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
-  hideTip();
-}
-
-// ---------- tooltips ----------
-function showTip(content, x, y) {
-  const tip = $('tip');
-  tip.replaceChildren(...content);
-  tip.hidden = false;
-  const { width, height } = tip.getBoundingClientRect();
-  tip.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, x - width / 2))}px`;
-  tip.style.top = `${y - height - 10 < 8 ? y + 26 : y - height - 10}px`;
-}
-function hideTip() { $('tip').hidden = true; }
-function withTip(el, build) {
-  const show = () => {
-    const box = el.getBoundingClientRect();
-    showTip(build(), box.left + box.width / 2, box.top);
-  };
-  el.addEventListener('pointerenter', show);
-  el.addEventListener('focus', show);
-  el.addEventListener('pointerleave', hideTip);
-  el.addEventListener('blur', hideTip);
 }
 
 // ---------- selections ----------
@@ -117,7 +50,17 @@ const TABS = {
 if (!TABS[view.tab]) view.tab = 'jobs';
 if (!TABS[view.tab].chips[view.chip]) view.chip = 'all';
 
+if (view.page !== 'queue' && !PAGES[view.page]) view.page = 'queue';
+if (![7, 30, 91].includes(view.days)) view.days = 30;
+const stats = createStats({ view, setView: (change) => { setView(change); stats.load(); }, getData: () => data });
+
 // ---------- page ----------
+function renderPages() {
+  section($('pages'), view.page, () => Object.entries({ queue: 'Queue', ...PAGES }).map(([key, label]) => h('button', {
+    type: 'button', 'data-key': key, 'aria-current': view.page === key ? 'page' : null,
+    onclick: () => { setView({ page: key }); scrollTo(0, 0); if (key === 'queue') reloadHistory({}); else stats.load(); },
+  }, label)));
+}
 function render() {
   if (!data) return;
   renderAccount();
@@ -125,7 +68,9 @@ function render() {
   const signedOut = !data.auth.signedIn && nothingYet;
   $('welcome').hidden = !signedOut;
   $('notice').hidden = signedOut || !nothingYet;
-  $('content').hidden = nothingYet;
+  $('content').hidden = nothingYet || view.page !== 'queue';
+  $('stats').hidden = nothingYet || view.page === 'queue';
+  $('pages').hidden = nothingYet;
   $('refresh').hidden = signedOut;
   $('alerts').hidden = signedOut || data.demo;
   $('repo').parentElement.hidden = nothingYet;
@@ -143,7 +88,13 @@ function render() {
   $('demo').hidden = !data.demo;
   $('error').hidden = !data.error;
   $('error').textContent = data.auth.refused ? 'GitHub no longer accepts this sign-in. Sign in again to keep the numbers current.' : data.error ? `Showing the last good data. ${data.error}` : '';
+  renderPages();
   renderRepos();
+  if (view.page !== 'queue') {
+    stats.render();
+    tick();
+    return;
+  }
   renderSummary(jobs);
   renderAttention(jobs, runners);
   renderBoard(jobs, runners);
@@ -154,7 +105,7 @@ function render() {
 }
 
 function renderRepos() {
-  const names = [...new Set([...data.jobs, ...data.pulls.items, ...data.issues.items].map((x) => x.repo).concat(data.runners.map((r) => r.scope).filter((s) => s.includes('/')), view.repo || []))].sort((a, b) => a.localeCompare(b));
+  const names = [...new Set([...data.jobs, ...data.pulls.items, ...data.issues.items].map((x) => x.repo).concat(data.runners.map((r) => r.scope).filter((s) => s.includes('/')), stats.names(), view.repo || []))].sort((a, b) => a.localeCompare(b));
   section($('repo'), names, () => [h('option', { value: '' }, 'All repositories'), names.map((n) => h('option', { value: n }, n))]);
   $('repo').value = view.repo;
 }
@@ -344,6 +295,7 @@ async function reloadHistory(change) {
   renderChart();
 }
 function renderChart(jobs = data.jobs.filter(inRepo)) {
+  if (view.page !== 'queue') return;
   if ($('chart').matches(':hover') && drawn.get($('ranges')) === JSON.stringify(view.hours)) return; // hold still while it is being read
   const points = [...past, { t: data.now, queued: jobs.filter(isWaiting).length, running: jobs.filter((j) => j.status === 'running').length }];
   section($('ranges'), view.hours, () => Object.entries(RANGES).map(([hours, label]) => h('button', { type: 'button', 'data-key': hours, 'aria-pressed': String(view.hours === Number(hours)), onclick: () => reloadHistory({ hours: Number(hours) }) }, label)));
@@ -553,7 +505,7 @@ async function load() {
     if (!res.ok) throw new Error(next.error);
     data = next;
     skew = data.now - Date.now();
-    if (data.jobs) await loadHistory();
+    if (data.jobs) await (view.page === 'queue' ? loadHistory() : stats.refresh());
     render();
   } catch (err) {
     $('error').hidden = false;
@@ -561,12 +513,13 @@ async function load() {
   }
 }
 
-$('repo').addEventListener('change', (e) => reloadHistory({ repo: e.target.value, limit: 100 }));
+$('repo').addEventListener('change', (e) => { reloadHistory({ repo: e.target.value, limit: 100 }); if (view.page !== 'queue') stats.load(); });
 $('search').addEventListener('input', (e) => { Object.assign(view, { q: e.target.value, limit: 100 }); if (data?.jobs) { renderList(); tick(); } });
 $('refresh').addEventListener('click', async (e) => {
   e.target.disabled = true;
   await post('/api/refresh').catch(() => {});
   await load();
+  if (view.page !== 'queue') await stats.load();
   e.target.disabled = false;
 });
 function setTheme(theme) {
@@ -584,7 +537,7 @@ $('theme').addEventListener('click', () => {
   setTheme(saved);
   try { localStorage.setItem('theme', saved); } catch { /* storage is off */ }
 });
-addEventListener('resize', () => data?.jobs && renderChart());
+addEventListener('resize', () => { if (data?.jobs) view.page === 'queue' ? renderChart() : stats.render(); });
 addEventListener('scroll', hideTip, { passive: true });
 setInterval(tick, 1000);
 (async function loop() {

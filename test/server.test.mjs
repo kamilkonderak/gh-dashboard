@@ -8,6 +8,7 @@ import { createDashboard } from '../src/server.mjs';
 import { GitHub } from '../src/github.mjs';
 import { History } from '../src/history.mjs';
 import { normaliseConfig } from '../src/config.mjs';
+import { Activity } from '../src/activity.mjs';
 import { Alerts } from '../src/alerts.mjs';
 import { Auth } from '../src/auth.mjs';
 import { setup } from './helpers.mjs';
@@ -18,7 +19,7 @@ async function serve(t) {
   let refreshed = 0;
   const auth = new Auth({ apiUrl: collector.config.apiUrl, env: { GITHUB_TOKEN: 'secret-token' } });
   await auth.load();
-  const server = createDashboard({ getCollector: () => collector, auth, alerts: new Alerts({ notify: async () => {} }), history, refresh: async () => { refreshed++; } });
+  const server = createDashboard({ getCollector: () => collector, auth, alerts: new Alerts({ notify: async () => {} }), activity: new Activity(), history, refresh: async () => { refreshed++; } });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   t.after(() => server.close());
   const { port } = server.address();

@@ -37,6 +37,19 @@ On GitHub Enterprise Server, register an OAuth app there with **Enable Device Fl
 - **Queue over time.** Waiting and running jobs for up to 7 days. It is recorded only while the dashboard is running.
 - **Jobs, pull requests and issues.** Filter by state, repository or text. Pull requests show the first thing between them and a merge, and how many of their jobs are still in the queue.
 
+## Statistics
+
+The other pages cover the last 7 days, 30 days or 3 months, for all repositories or the one chosen at the top:
+
+- **Projects.** Every repository with activity, side by side. Sort by any column, or choose a project to see only that one.
+- **Issues.** Created and resolved. Issues closed as "not planned" or "duplicate" are counted separately.
+- **Pull requests.** Opened, merged and closed without merging, and the typical time to merge.
+- **Code.** Lines added and removed in merged pull requests, as GitHub counts them. That includes generated files such as lockfiles, and leaves out commits pushed straight to a branch.
+
+![The Projects page with demo data](docs/projects.png)
+
+The first time, reading three months of history takes from seconds to a few minutes. The page says how far back it has got. After that only changes are read, every two minutes. Days follow this computer's clock.
+
 The dashboard only reads from GitHub. It never cancels, reruns or merges anything.
 
 ## Alerts
@@ -85,7 +98,7 @@ Anything the token cannot see is named on the page rather than silently missing.
 
 The server listens on this computer only and answers only to `localhost`. A sign-in made on the page is saved in `data/auth.json`, unencrypted and readable only by your user account, so it survives a restart. Signing out deletes it. Tokens from the environment or the GitHub CLI are never written to disk, and no token is ever sent to the page.
 
-Queue history (7 days) and alert settings are kept in `data/`. Git ignores that folder and `config.json`.
+Queue history (7 days), statistics (about 6 months, with issue and pull request titles) and alert settings are kept in `data/`. Git ignores that folder and `config.json`.
 
 ## Code
 
@@ -99,6 +112,7 @@ src/analyze.mjs     why a job is stuck, pools, pull request state
 src/alerts.mjs      what deserves a notification, once
 src/notify.mjs      showing it on macOS or Linux
 src/autostart.mjs   the macOS login item
+src/activity.mjs    issues, pull requests and lines of code over time
 src/history.mjs     queue depth and job durations
 src/server.mjs      page and JSON endpoints
 public/             the page
