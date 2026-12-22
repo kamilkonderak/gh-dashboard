@@ -1,7 +1,7 @@
 {
   "name": "gh-dashboard",
   "version": "0.1.0",
-  "description": "See your GitHub Actions queue, runners, pull requests and project statistics on one local page",
+  "description": "All your GitHub projects in one local dashboard: issues, pull requests, lines of code, workflow runs and runners",
   "type": "module",
   "private": true,
   "license": "MIT",

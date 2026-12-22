@@ -1,20 +1,21 @@
 # gh-dashboard
 
-See your whole GitHub Actions queue on one page: what is waiting, why it is waiting, and what every runner is doing. It also covers open pull requests and issues, and shows what got done in each project.
+All your GitHub projects in one place: what got done, what is open, and what is running right now.
 
-It runs on your own computer, only reads from GitHub, and has no dependencies to install.
+It brings together issues, pull requests, lines of code, workflow runs and runners from every repository you own, or from the organizations you choose. It runs on your own computer, only reads from GitHub, and has no dependencies to install.
 
-![The Actions page: waiting jobs lined up against the runners that can take them](docs/screenshot.png)
+![The Projects page: charts for issues, pull requests and lines of code above a table comparing projects](docs/projects.png)
 
 *All screenshots show the built-in demo data.*
 
 ## Why
 
-GitHub shows workflow runs one repository at a time. With many repositories, or a few self-hosted runners and a long queue, it is hard to answer simple questions:
+GitHub shows most things one repository at a time. Once you have more than a few, simple questions take a lot of clicking:
 
-- How many jobs are waiting, and for which runners?
-- Is this job slow, or can it never start because its runner is offline?
-- Which pull requests are ready to merge, and which still have jobs in the queue?
+- What did I finish this week, and in which projects?
+- Are issues being resolved faster than new ones come in?
+- Which pull requests are ready to merge, and what blocks the others?
+- Why is this job still waiting, and are my runners all up?
 
 ## Quick start
 
@@ -32,30 +33,47 @@ Then open the dashboard, with made-up data, at http://localhost:4777. You do not
 npm start
 ```
 
-Then choose **Sign in** at the top right and enter the code it shows on GitHub. The first reading can take a minute or two.
+Then choose **Sign in** at the top right and enter the code it shows on GitHub. Current work shows up within a minute or two. Three months of history takes a little longer the first time.
 
 ## What you get
 
+| Page | What it answers |
+| --- | --- |
+| **Projects** | How do my repositories compare? |
+| **Code** | How much was added and removed, and by which changes? |
+| **Issues** | What was reported, and what got resolved? |
+| **Pull requests** | What was opened and merged, and how long did it take? |
+| **Actions** | What is running or waiting right now, and why? |
+
+You can narrow every page to one repository. The first four cover the last 7 days, 30 days or 3 months, with charts per day, or per week for 3 months. Code, Issues and Pull requests also say how a period compares with the one before.
+
+### Projects
+
+Every repository with activity, side by side: issues created, resolved and open, pull requests merged and open, lines added and removed, and the last activity. Sort by any column, or choose a project to see only that one.
+
+### Code
+
+Lines added and removed, and the largest changes. The numbers come from merged pull requests, as GitHub counts them. That includes generated files such as lockfiles, and leaves out commits pushed straight to a branch.
+
+### Issues
+
+Created and resolved, the typical time to resolve, and the latest of each. Issues closed as "not planned" or "duplicate" are counted separately.
+
+### Pull requests
+
+Opened and merged, the typical time to merge, and the latest merged.
+
 ### Actions
 
-- **Queue and runners.** One row for each set of runner labels. Waiting jobs are on the left, one block each, coloured by how long they have waited. The runners that can take them are on the right, with their current job and progress.
+![The Actions page: waiting jobs lined up against the runners that can take them](docs/screenshot.png)
+
+What is happening now, updated every 20 seconds:
+
+- **Jobs and runners.** Waiting jobs, coloured by how long they have waited, next to the runners that can take them and what each one is doing. "Clears in about" is a rough estimate from how long the jobs usually take.
 - **The reason a job is stuck.** No runner has its labels, all matching runners are offline or busy, it needs an approval, or a concurrency group holds it.
 - **What needs you.** Offline runners, jobs that run far too long, and jobs of runs that a newer push has replaced.
-- **Queue over time.** Waiting and running jobs for up to 7 days.
-- **Open jobs, pull requests and issues.** Each pull request shows the first thing between it and a merge, and how many of its jobs are still queued.
-
-"Clears in about" is a rough estimate: the usual length of the waiting jobs, divided by the runners that are online.
-
-### Projects, code, issues and pull requests
-
-![The projects page: charts for issues, pull requests and lines of code above a table of projects](docs/projects.png)
-
-Pages for the last 7 days, 30 days or 3 months:
-
-- **Projects** compares all repositories with activity. Choose one to see only that one.
-- **Code** shows lines added and removed in merged pull requests, as GitHub counts them. That includes generated files such as lockfiles. It leaves out commits pushed straight to a branch.
-- **Issues** shows created and resolved. Issues closed as "not planned" or "duplicate" are counted separately.
-- **Pull requests** shows opened and merged, and the typical time to merge.
+- **Everything that is open.** Jobs, pull requests and issues in one list to filter. Each pull request shows the first thing between it and a merge.
+- **Waiting and running jobs over time,** for up to 7 days.
 
 ### Alerts
 
