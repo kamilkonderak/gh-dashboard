@@ -37,6 +37,9 @@ test('serves the page and data, only under its own name', async (t) => {
   const page = await call('/');
   assert.equal(page.status, 200);
   assert.match(page.headers['content-security-policy'], /default-src 'none'/);
+  for (const [, file] of page.body.matchAll(/(?:src|href)="(\/[^"]+)"/g)) assert.equal((await call(file)).status, 200, file);
+  assert.equal((await call('/kpis.js')).status, 200);
+  assert.equal((await call('/icon.png')).headers['content-type'], 'image/png');
   assert.ok(JSON.parse((await call('/api/state')).body).jobs.length > 0);
   assert.ok(JSON.parse((await call('/api/history?hours=1')).body).points.length > 0);
   assert.equal((await call('/api/state', { headers: { host: 'evil.example' } })).status, 403);

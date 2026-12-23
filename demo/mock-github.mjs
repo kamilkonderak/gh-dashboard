@@ -154,7 +154,7 @@ function createPast(now) {
           n++;
           items.push({
             kind, id: `${kind}-${n}`, number: n, repo, title: TITLES[repo][n % TITLES[repo].length], created, closed: closed < now && rnd() < 0.9 ? closed : null,
-            merged: rnd() < 0.92, dropped: rnd() < 0.15, added: size, removed: Math.floor(size * rnd() * 0.9), files: 1 + Math.floor(size / 40), by: ['mira', 'jonas', 'sol'][n % 3],
+            merged: rnd() < 0.92, failures: kind === 'pr' ? Math.floor(rnd() ** 3 * (2 + day / 25)) : 0, dropped: rnd() < 0.15, added: size, removed: Math.floor(size * rnd() * 0.9), files: 1 + Math.floor(size / 40), by: ['mira', 'jonas', 'sol'][n % 3],
           });
         }
       }
@@ -163,7 +163,13 @@ function createPast(now) {
   return items;
 }
 
-function searchPast(world, { q, first, after }) {
+/** One push per failed try, one that a newer push cancelled, and the good one. */
+function checksOf({ failures }) {
+  const push = (state) => ({ commit: { statusCheckRollup: { contexts: { checkRunCountsByState: [{ state, count: 1 }, { state: 'SUCCESS', count: 2 }], statusContextCountsByState: [] } } } });
+  return [{ commit: { statusCheckRollup: null } }, push('CANCELLED'), ...Array.from({ length: failures }, () => push('FAILURE')), push('SUCCESS')];
+}
+
+function searchPast(world, { q, first, after }, checks) {
   const [, from, to] = /updated:(\S+)\.\.(\S+)/.exec(q).map((t) => Date.parse(t));
   const kind = q.includes('is:pr') ? 'pr' : 'issue';
   const hits = world.past.filter((i) => i.kind === kind && (i.closed ?? i.created) >= from && (i.closed ?? i.created) <= to).sort((a, b) => (a.closed ?? a.created) - (b.closed ?? b.created));
@@ -172,7 +178,7 @@ function searchPast(world, { q, first, after }) {
   const nodes = hits.slice(at, Math.min(reachable, at + first)).map((i) => ({
     id: i.id, number: i.number, title: i.title, url: `https://github.com/${OWNER}/${i.repo}/${kind === 'pr' ? 'pull' : 'issues'}/${i.number}`,
     createdAt: iso(i.created), closedAt: i.closed && iso(i.closed), author: { login: i.by }, repository: { nameWithOwner: `${OWNER}/${i.repo}` },
-    ...(kind === 'pr' ? { mergedAt: i.closed && i.merged ? iso(i.closed) : null, additions: i.added, deletions: i.removed, changedFiles: i.files }
+    ...(kind === 'pr' ? { ...(checks && { commits: { nodes: checksOf(i) } }), mergedAt: i.closed && i.merged ? iso(i.closed) : null, additions: i.added, deletions: i.removed, changedFiles: i.files }
       : { stateReason: i.closed ? (i.dropped ? 'NOT_PLANNED' : 'COMPLETED') : null }),
   }));
   return { issueCount: hits.length, pageInfo: { hasNextPage: at + first < reachable, endCursor: String(at + first) }, nodes };
@@ -210,8 +216,9 @@ export async function startDemoGitHub({ now = Date.now, oauth = null } = {}) {
     if (url.pathname === '/graphql') {
       let body = '';
       for await (const chunk of req) body += chunk;
-      const { variables } = JSON.parse(body);
-      return reply(200, { data: { search: variables.q.includes('updated:') ? searchPast(world, variables) : search(world, variables.q, now()) } });
+      const { query, variables } = JSON.parse(body);
+      const checks = query.includes('commits('); // like GitHub, only what was asked for
+      return reply(200, { data: { search: variables.q.includes('updated:') ? searchPast(world, variables, checks) : search(world, variables.q, now()) } });
     }
     const m = /^\/repos\/([^/]+)\/([^/]+)\/actions\/(runs|runners)(?:\/(\d+)\/jobs)?$/.exec(url.pathname);
     if (!m || m[1] !== OWNER) return reply(404, { message: 'Not Found' });

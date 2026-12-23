@@ -58,7 +58,50 @@ export function showTip(content, x, y) {
   tip.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, x - width / 2))}px`;
   tip.style.top = `${y - height - 10 < 8 ? y + 26 : y - height - 10}px`;
 }
-export function hideTip() { $('tip').hidden = true; }
+export function hideTip() {
+  $('tip').hidden = true;
+  reading?.();
+  reading = null;
+}
+let reading = null; // clears the mark on the chart a finger last touched
+document.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' && !e.target.closest?.('.scrub')) hideTip(); });
+
+/**
+ * Lets people read a chart with a mouse, a finger or the arrow keys. A finger can slide sideways over
+ * it, and what it showed stays until the next touch elsewhere.
+ */
+export function scrub(svg, { at, count, show, clear }) {
+  let current = count - 1;
+  const mark = (i) => {
+    current = Math.max(0, Math.min(count - 1, i));
+    show(current);
+    reading = clear;
+  };
+  const follow = (e) => {
+    const box = svg.getBoundingClientRect();
+    const i = at(e.clientX - box.left, e.clientY - box.top);
+    if (i !== null && i >= 0 && i < count) mark(i);
+    else hideTip();
+  };
+  svg.classList.add('scrub');
+  svg.addEventListener('pointerdown', follow);
+  svg.addEventListener('pointermove', follow);
+  svg.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') hideTip(); });
+  svg.addEventListener('focus', () => { if ($('tip').hidden) mark(current); });
+  svg.addEventListener('blur', hideTip);
+  svg.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    mark(current + (e.key === 'ArrowLeft' ? -1 : 1));
+  });
+}
+
+/** A round step so that about `lines` grid lines reach `top`. */
+export function roundStep(top, lines = 4) {
+  const rough = top / lines;
+  const ten = 10 ** Math.floor(Math.log10(rough));
+  return [1, 2, 5, 10].find((m) => m * ten >= rough * 0.999) * ten;
+}
 export function withTip(el, build) {
   const show = () => {
     const box = el.getBoundingClientRect();
@@ -68,4 +111,18 @@ export function withTip(el, build) {
   el.addEventListener('focus', show);
   el.addEventListener('pointerleave', hideTip);
   el.addEventListener('blur', hideTip);
+}
+
+// ---------- periods and numbers ----------
+export const PERIODS = { 1: '24 hours', 7: '7 days', 30: '30 days', 91: '3 months' };
+export const num = (n) => n.toLocaleString('en');
+export const compact = (n) => (Math.abs(n) >= 10_000 ? `${(n / 1000).toLocaleString('en', { maximumFractionDigits: Math.abs(n) < 100_000 ? 1 : 0 })}K` : num(n));
+export const day = (t, options) => new Date(t).toLocaleDateString('en-GB', options);
+
+/** What one bar stands for: short under the chart, in full in its tooltip. */
+export function barLabel(r, t, full) {
+  const hour = new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  if (r.unit === 'hour') return full ? `${day(t, { weekday: 'short' })} ${hour}` : hour;
+  if (r.unit === 'week') return full ? `Week from ${day(t, { day: 'numeric', month: 'long' })}` : day(t, { day: 'numeric', month: 'short' });
+  return day(t, full ? { weekday: 'long', day: 'numeric', month: 'long' } : r.days === 7 ? { weekday: 'short', day: 'numeric' } : { day: 'numeric', month: 'short' });
 }

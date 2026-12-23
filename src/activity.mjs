@@ -2,6 +2,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { searchScopes } from './collector.mjs';
 import { median } from './history.mjs';
+import { kpiReport, triesOf } from './kpis.mjs';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -9,10 +10,15 @@ const DAY = 24 * HOUR;
 const EVERY = 2 * MINUTE;
 const OVERLAP = 10 * MINUTE; // GitHub's search can lag a little behind
 const SPLIT_ABOVE = 900; // one search returns at most 1000 results
-export const RANGES = { 7: 1, 30: 1, 91: 7 }; // days shown -> days per bar
+/** Days shown, and what one bar stands for. */
+export const RANGES = { 1: { bars: 24, unit: 'hour' }, 7: { bars: 7, unit: 'day' }, 30: { bars: 30, unit: 'day' }, 91: { bars: 13, unit: 'week' } };
+const VERSION = 2; // goes up when more is stored per item, so that older data is read again
 
+const PULL = 'id number title url createdAt closedAt mergedAt additions deletions changedFiles author { login } repository { nameWithOwner }';
+const CHECKS = 'commits(last: 20) { nodes { commit { statusCheckRollup { contexts(first: 1) { checkRunCountsByState { state count } statusContextCountsByState { state count } } } } } }';
 const FIELDS = {
-  pr: `... on PullRequest { id number title url createdAt closedAt mergedAt additions deletions changedFiles author { login } repository { nameWithOwner } }`,
+  pr: `... on PullRequest { ${PULL} ${CHECKS} }`,
+  plainPr: `... on PullRequest { ${PULL} }`,
   issue: `... on Issue { id number title url createdAt closedAt stateReason author { login } repository { nameWithOwner } }`,
 };
 const query = (kind) => `query($q: String!, $first: Int!, $after: String) {
@@ -23,7 +29,7 @@ const iso = (t) => new Date(t).toISOString().replace(/\.\d+Z$/, 'Z');
 
 function shape(kind, n) {
   const item = { kind, repo: n.repository.nameWithOwner, number: n.number, title: n.title, url: n.url, by: n.author?.login ?? 'ghost', created: ms(n.createdAt), closed: ms(n.closedAt) };
-  return kind === 'pr' ? { ...item, merged: ms(n.mergedAt), added: n.additions, removed: n.deletions, files: n.changedFiles }
+  return kind === 'pr' ? { ...item, merged: ms(n.mergedAt), added: n.additions, removed: n.deletions, files: n.changedFiles, tries: triesOf(n.commits?.nodes) }
     : { ...item, dropped: n.stateReason === 'NOT_PLANNED' || n.stateReason === 'DUPLICATE' };
 }
 
@@ -41,6 +47,7 @@ export class Activity {
     this.current = null;
     this.lastSync = 0;
     this.error = null;
+    this.withChecks = true;
   }
 
   async load() {
@@ -79,7 +86,7 @@ export class Activity {
 
   async #sync({ github, config, login }) {
     const scopes = searchScopes(config, login);
-    const key = JSON.stringify([login, scopes]);
+    const key = JSON.stringify([VERSION, login, scopes]);
     if (this.store.key !== key) this.store = emptyStore(key); // another account or other owners
     const { store } = this;
     const now = this.now();
@@ -132,26 +139,34 @@ export class Activity {
   }
 
   async #page(github, kind, q, after) {
-    const ask = async (first) => (await github.graphql(query(kind), { q, after, first })).search;
-    return ask(50).catch((err) => {
-      if (err.status >= 500) return ask(15); // GitHub gives up on answers that take too long
+    const ask = async (first) => (await github.graphql(query(kind === 'pr' && !this.withChecks ? 'plainPr' : kind), { q, after, first })).search;
+    const checks = kind === 'pr' && this.withChecks;
+    return ask(checks ? 25 : 50).catch((err) => {
+      if (err.status >= 500) return ask(checks ? 8 : 15); // GitHub gives up on answers that take too long
+      // An older GitHub Enterprise may not know the check fields. The rest still works without them.
+      if (checks && err.status === 200) {
+        this.withChecks = false;
+        return ask(50);
+      }
       throw err;
     });
   }
 
   /** Everything the statistics pages show for one range, or null while another account is signed in. */
-  report({ login, config, days, repo = '' }) {
-    if (!login || this.store.key !== JSON.stringify([login, searchScopes(config, login)])) return null;
+  report({ login, config, days, repo = '', open = null }) {
+    if (!login || this.store.key !== JSON.stringify([VERSION, login, searchScopes(config, login)])) return null;
     const now = this.now();
-    const size = RANGES[days];
+    const { unit } = RANGES[days];
     const skip = new Set(config.exclude.map((n) => n.toLowerCase()));
     const all = Object.values(this.store.items).filter((i) => !skip.has(i.repo.toLowerCase()));
     const items = repo ? all.filter((i) => i.repo === repo) : all;
-    const start = startOfDay(now, 1 - days);
-    const before = startOfDay(now, 1 - 2 * days);
+    const starts = startsOf(now, days);
+    const [start] = starts;
+    const before = unit === 'hour' ? start - DAY : startOfDay(now, 1 - 2 * days);
+    const sameSpan = before + (now - start); // the present one is not over yet, so compare equally long times
     const since = Math.max(...Object.values(this.store.covered).map((c) => c.from));
 
-    const buckets = Array.from({ length: days / size }, (_, i) => ({ start: startOfDay(now, 1 - days + i * size), ...zero() }));
+    const buckets = starts.map((t) => ({ start: t, ...zero() }));
     const total = zero();
     const previous = zero();
     const repos = new Map();
@@ -165,15 +180,16 @@ export class Activity {
           row.last = Math.max(row.last, t);
           for (const target of [total, row, buckets.findLast((b) => t >= b.start)]) for (const [k, v] of Object.entries(add)) target[k] += v;
           if (list) lists[list].push(item);
-        } else if (t >= before) for (const [k, v] of Object.entries(add)) previous[k] += v;
+        } else if (t >= before && t < sameSpan) for (const [k, v] of Object.entries(add)) previous[k] += v;
       }
     }
     const newest = (key) => (a, b) => b[key] - a[key];
     const lines = (p) => p.added + p.removed;
     return {
-      days, size, now, since, complete: since <= start, error: this.error,
+      days, unit, now, since, complete: since <= start, error: this.error,
       buckets, total, previous: since <= before ? previous : null,
       repos: [...repos.values()], names: [...new Set(all.map((i) => i.repo))],
+      kpi: kpiReport({ items, starts, now, open, before: since <= before ? before : null }),
       timeToMerge: median(lists.merged.map((p) => p.merged - p.created)),
       timeToResolve: median(lists.resolved.map((i) => i.closed - i.created)),
       created: lists.created.sort(newest('created')).slice(0, 200),
@@ -192,6 +208,17 @@ function eventsOf(i) {
   }
   return [{ t: i.created, add: { opened: 1 } },
     i.merged ? { t: i.merged, add: { merged: 1, added: i.added, removed: i.removed, files: i.files }, list: 'merged' } : i.closed && { t: i.closed, add: { rejected: 1 } }].filter(Boolean);
+}
+
+/** The beginnings of the bars, oldest first. */
+function startsOf(now, days) {
+  const { bars, unit } = RANGES[days];
+  if (unit === 'hour') {
+    const d = new Date(now);
+    const hour = new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours()).getTime();
+    return Array.from({ length: bars }, (_, i) => hour - (bars - 1 - i) * HOUR);
+  }
+  return Array.from({ length: bars }, (_, i) => startOfDay(now, 1 - days + i * (days / bars)));
 }
 
 /** Midnight on this computer's clock, `offset` days from the day of `t`. Counts calendar days, so clock changes do no harm. */

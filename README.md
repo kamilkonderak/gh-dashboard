@@ -40,16 +40,31 @@ Then choose **Sign in** at the top right and enter the code it shows on GitHub. 
 | Page | What it answers |
 | --- | --- |
 | **Projects** | How do my repositories compare? |
+| **KPIs** | How fast is work moving, and is it getting better? |
 | **Code** | How much was added and removed, and by which changes? |
 | **Issues** | What was reported, and what got resolved? |
 | **Pull requests** | What was opened and merged, and how long did it take? |
 | **Actions** | What is running or waiting right now, and why? |
 
-You can narrow every page to one repository. The first four cover the last 7 days, 30 days or 3 months, with charts per day, or per week for 3 months. Code, Issues and Pull requests also say how a period compares with the one before.
+You can narrow every page to one repository. All but Actions cover the last 24 hours, 7 days, 30 days or 3 months, with charts per hour, day or week. KPIs, Code, Issues and Pull requests also say how a period compares with the one before.
+
+The pages fit a phone screen too. The dashboard only answers on the computer it runs on, so to open it from a phone, put a reverse proxy with a password in front of it that forwards to `localhost:4777` and sets that as the `Host`.
 
 ### Projects
 
 Every repository with activity, side by side: issues created, resolved and open, pull requests merged and open, lines added and removed, and the last activity. Sort by any column, or choose a project to see only that one.
+
+### KPIs
+
+![The KPIs page: nine figures with a chart each, tries before a merge, and a heatmap of when work gets finished](docs/kpis.png)
+
+- **Pace:** issues resolved, pull requests merged and lines changed per hour. Every hour counts, nights and weekends too.
+- **First-try merges:** the share of pull requests whose checks never failed, and how many needed a second, third or later try.
+- **Speed and size:** the typical time to merge a pull request and to resolve an issue, and the typical size of a pull request.
+- **Backlog:** open issues over time, and issues resolved for every one created. Below 1, the backlog grows.
+- **Rhythm and records:** the hours of the week when work gets finished, the busiest hour and day, the longest streak and the fastest merge.
+
+A try is a push whose checks finished, and each push with failed checks adds one. Checks that a newer push cancelled do not count, nor do pull requests without checks. GitHub keeps only the last result, so a failure that passed when rerun counts as a success. Only the last 20 commits of a pull request are read.
 
 ### Code
 
@@ -169,6 +184,7 @@ A small Node server reads the GitHub API and serves the page. It asks GitHub onl
 ```
 src/collector.mjs   reads runs, jobs, runners, open pull requests and issues
 src/activity.mjs    reads finished work for the statistics
+src/kpis.mjs        works out the key figures
 src/analyze.mjs     works out why a job is stuck and what blocks a pull request
 src/alerts.mjs      decides what deserves a notification
 src/auth.mjs        sign-in, and which token to use

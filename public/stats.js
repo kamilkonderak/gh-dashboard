@@ -1,15 +1,12 @@
-import { $, h, hideTip, plural, section, short, showTip, span } from './ui.js';
+import { kpiPage } from './kpis.js';
+import { $, PERIODS, barLabel, compact, day, h, num, plural, roundStep, scrub, section, short, showTip, span } from './ui.js';
 
 /** In the order GitHub shows them, after the overview. Actions is drawn by app.js, the rest here. */
-export const PAGES = { projects: 'Projects', code: 'Code', issues: 'Issues', pulls: 'Pull requests', actions: 'Actions' };
-const PERIODS = { 7: '7 days', 30: '30 days', 91: '3 months' };
+export const PAGES = { projects: 'Projects', kpis: 'KPIs', code: 'Code', issues: 'Issues', pulls: 'Pull requests', actions: 'Actions' };
 const SERIES = {
   created: ['Created', 'in'], resolved: ['Resolved', 'done'], opened: ['Opened', 'in'], merged: ['Merged', 'done'], added: ['Added', 'done'], removed: ['Removed', 'gone'],
 };
-const num = (n) => n.toLocaleString('en');
-const compact = (n) => (Math.abs(n) >= 10_000 ? `${(n / 1000).toLocaleString('en', { maximumFractionDigits: Math.abs(n) < 100_000 ? 1 : 0 })}K` : num(n));
 const signed = (n) => (n > 0 ? `+${num(n)}` : n < 0 ? `−${num(-n)}` : '0');
-const day = (t, options) => new Date(t).toLocaleDateString('en-GB', options);
 
 /** The pages about finished work. `getData` gives the live state, for what is open right now. */
 export function createStats({ view, setView, getData }) {
@@ -17,6 +14,7 @@ export function createStats({ view, setView, getData }) {
   let problem = null;
   let asked = 0;
   let loadedAt = 0;
+  let shown = {};
   let sort = { key: 'merged', down: true };
 
   async function load() {
@@ -47,7 +45,7 @@ export function createStats({ view, setView, getData }) {
     if (view.page === 'actions' || $('stats').hidden) return; // charts need their real size
     section($('stats-ranges'), view.days, () => Object.entries(PERIODS).map(([d, label]) => h('button', { type: 'button', 'data-key': d, 'aria-pressed': String(view.days === Number(d)), onclick: () => setView({ days: Number(d) }) }, label)));
     document.title = `${PAGES[view.page]}, gh-dashboard`;
-    const ready = report && report.days === view.days && report.repo === view.repo;
+    const ready = report && report.days === view.days && report.repo === view.repo && { days: view.days, repo: view.repo, page: view.page };
     const note = problem ? `Statistics could not be updated: ${problem} The dashboard keeps trying.`
       : ready && !report.complete ? `Still reading older activity from GitHub. Complete back to ${day(report.since, { day: 'numeric', month: 'long' })}, so these numbers will grow.` : null;
     $('stats-note').hidden = !note;
@@ -66,6 +64,7 @@ export function createStats({ view, setView, getData }) {
     let body;
     switch (view.page) {
       case 'projects': [title, text, body] = projects(r); break;
+      case 'kpis': [title, text, body] = kpiPage(r, { panel, facts }); break;
       case 'issues': [title, text, body] = issues(r); break;
       case 'pulls': [title, text, body] = pulls(r); break;
       case 'code': [title, text, body] = code(r); break;
@@ -73,10 +72,11 @@ export function createStats({ view, setView, getData }) {
     }
     $('stats-title').textContent = title;
     $('stats-text').textContent = `${where[0].toUpperCase()}${where.slice(1)}. ${text}`;
-    const { now, ...facts } = r;
-    if ($('stats-body').matches(':hover') && !$('tip').hidden) return; // hold still while a bar is being read
-    section($('stats-body'), [view.page, facts, sort, $('stats-body').clientWidth, getData().issues.total, getData().pulls.total], body);
-    for (const el of document.querySelectorAll('#stats .bars')) if (!el.firstChild && el.clientWidth) el.append(drawBars(r, el.dataset.series.split(' '), el.clientWidth, el.clientHeight));
+    const { now, ...numbers } = r;
+    if (!$('tip').hidden && ready.days === shown.days && ready.page === shown.page && ready.repo === shown.repo) return; // hold still while a chart is being read
+    shown = ready;
+    section($('stats-body'), [view.page, numbers, sort, $('stats-body').clientWidth, getData().issues.total, getData().pulls.total], body);
+    for (const el of document.querySelectorAll('#stats .bars')) if (!el.firstChild && el.clientWidth) el.append(el.draw(el.clientWidth, el.clientHeight));
   }
 
   // ---------- pages ----------
@@ -142,37 +142,43 @@ export function createStats({ view, setView, getData }) {
     return d ? `${num(Math.abs(d))} ${d > 0 ? 'more' : 'fewer'} than the ${PERIODS[report.days]} before` : `same as the ${PERIODS[report.days]} before`;
   }
 
+  function drawn(cls, draw) {
+    return Object.assign(h('div', { cls }), { draw }); // drawn once it has its size
+  }
+
   function chart(title, series, table = false) {
     const r = report;
     return h('section', { cls: 'panel' },
       h('div', { cls: 'panel-head' }, h('h2', {}, title), h('div', { cls: 'legend' }, series.map((s) => h('span', {}, h('i', { cls: `key key-${SERIES[s][1]}` }), `${SERIES[s][0]} (${compact(r.total[s])})`)))),
-      h('div', { cls: 'bars', 'data-series': series.join(' ') }),
+      drawn('bars', (W, H) => drawBars(r, series, W, H)),
       table && h('details', {}, h('summary', {}, 'Show as a table'), h('div', { cls: 'scroll' }, h('table', {},
-        h('thead', {}, h('tr', {}, [r.size > 1 ? 'Week from' : 'Day', ...series.map((s) => SERIES[s][0])].map((x, i) => h('th', { scope: 'col', cls: i ? 'end' : null }, x)))),
-        h('tbody', {}, [...r.buckets].reverse().map((b) => h('tr', {}, h('td', {}, day(b.start, { weekday: 'short', day: 'numeric', month: 'short' })), series.map((s) => h('td', { cls: 'num end' }, num(b[s]))))))))));
+        h('thead', {}, h('tr', {}, [{ hour: 'Hour', day: 'Day', week: 'Week from' }[r.unit], ...series.map((s) => SERIES[s][0])].map((x, i) => h('th', { scope: 'col', cls: i ? 'end' : null }, x)))),
+        h('tbody', {}, [...r.buckets].reverse().map((b) => h('tr', {}, h('td', {}, barLabel(r, b.start, true)), series.map((s) => h('td', { cls: 'num end' }, num(b[s]))))))))));
   }
 
   function projectTable(rows) {
     const columns = [['repo', 'Project'], ['created', 'Issues created'], ['resolved', 'Issues resolved'], ['issues', 'Issues open'], ['merged', 'Pull requests merged'], ['pulls', 'Pull requests open'], ['added', 'Lines added'], ['removed', 'Lines removed'], ['last', 'Last activity']];
     const value = (row) => (sort.key === 'repo' ? row.repo.toLowerCase() : row[sort.key] ?? -1);
     rows.sort((a, b) => (value(a) < value(b) ? -1 : value(a) > value(b) ? 1 : 0) * (sort.down ? -1 : 1) || a.repo.localeCompare(b.repo));
-    return h('div', { cls: 'wide' }, h('table', {},
+    const phoneSort = h('label', { cls: 'field phone' }, 'Sort by ', h('select', { 'data-key': 'sort', onchange: (e) => { sort = { key: e.target.value, down: e.target.value !== 'repo' }; render(); } },
+      columns.map(([key, label]) => h('option', { value: key, selected: sort.key === key }, label))));
+    return h('div', { cls: 'wide cards' }, phoneSort, h('table', {},
       h('thead', {}, h('tr', {}, columns.map(([key, label], i) => h('th', { scope: 'col', cls: i ? 'end' : null, 'aria-sort': sort.key === key ? (sort.down ? 'descending' : 'ascending') : null },
         h('button', { type: 'button', 'data-key': `sort-${key}`, onclick: () => { sort = { key, down: sort.key === key ? !sort.down : key !== 'repo' }; render(); } }, label))))),
       h('tbody', {}, rows.map((p) => h('tr', {},
         h('td', {}, view.repo ? h('strong', {}, p.repo) : h('button', { type: 'button', cls: 'link', 'data-key': `project-${p.repo}`, title: 'Show only this project', onclick: () => setView({ repo: p.repo }) }, p.repo)),
-        ['created', 'resolved', 'issues', 'merged', 'pulls', 'added', 'removed'].map((k) => h('td', { cls: 'num end' }, p[k] === null ? 'Not known' : num(p[k]))),
-        h('td', { cls: 'num end' }, ago(p.last)))))));
+        columns.slice(1, -1).map(([k, label]) => h('td', { cls: 'num end', 'data-label': label.replace('Pull requests', 'PRs') }, p[k] === null ? 'Not known' : num(p[k]))),
+        h('td', { cls: 'num end', 'data-label': 'Last activity' }, ago(p.last)))))));
   }
 
   function itemTable(items, total, columns, empty) {
     if (!items.length) return h('p', { cls: 'empty' }, empty);
     const shown = items.slice(0, 30);
-    return [h('div', { cls: 'wide' }, h('table', {},
+    return [h('div', { cls: 'wide cards' }, h('table', {},
       h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Title'), !view.repo && h('th', { scope: 'col' }, 'Project'), columns.map(([name]) => h('th', { scope: 'col', cls: 'end' }, name)))),
       h('tbody', {}, shown.map((i) => h('tr', {},
         h('td', { cls: 'title' }, h('a', { cls: 'main', href: i.url, 'data-key': i.url }, i.title), h('div', { cls: 'quiet' }, `#${i.number} by ${i.by}`)),
-        !view.repo && h('td', {}, short(i.repo)), columns.map(([, cell]) => h('td', { cls: 'num end' }, cell(i)))))))),
+        !view.repo && h('td', { 'data-label': 'Project' }, short(i.repo)), columns.map(([name, cell]) => h('td', { cls: 'num end', 'data-label': name }, cell(i)))))))),
     total > shown.length && h('p', { cls: 'quiet' }, `Showing ${shown.length} of ${num(total)}.`)];
   }
 
@@ -186,9 +192,7 @@ function drawBars(r, [a, b], W, H) {
   const { buckets } = r;
   const highest = Math.max(4, ...buckets.map((x) => (mirrored ? x[a] : Math.max(x[a], x[b]))));
   const lowest = mirrored ? Math.max(0, ...buckets.map((x) => x[b])) : 0;
-  const rough = (highest + lowest) / 4;
-  const ten = 10 ** Math.floor(Math.log10(rough));
-  const step = Math.max(1, [1, 2, 5, 10].find((m) => m * ten >= rough) * ten);
+  const step = Math.max(1, roundStep(highest + lowest));
   const up = Math.ceil(highest / step);
   const down = Math.ceil(lowest / step);
   const y = (v) => pad.t + ((up * step - v) / ((up + down) * step)) * (H - pad.t - pad.b);
@@ -203,36 +207,27 @@ function drawBars(r, [a, b], W, H) {
     const s = Math.abs(k);
     return h('path', { cls: `bar-${cls}`, d: `M${x} ${zero}V${end + k}Q${x} ${end} ${x + s} ${end}H${x + width - s}Q${x + width} ${end} ${x + width} ${end + k}V${zero}Z` });
   };
-  const label = (t, full) => day(t, full ? { weekday: 'long', day: 'numeric', month: 'long' } : r.days === 7 ? { weekday: 'short', day: 'numeric' } : { day: 'numeric', month: 'short' });
   const every = Math.ceil(buckets.length / Math.max(2, Math.floor((W - pad.l) / 64)));
   const middle = (i) => pad.l + slot * (i + 0.5);
   const hits = buckets.map((_, i) => h('rect', { cls: 'hit', x: pad.l + slot * i, y: pad.t, width: slot, height: H - pad.t - pad.b }));
   const [nameA, nameB] = [a, b].map((s) => SERIES[s][0]);
-  const svg = h('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', tabindex: 0, 'aria-label': `${nameA} and ${nameB.toLowerCase()} per ${r.size > 1 ? 'week' : 'day'} over the last ${PERIODS[r.days]}. In total ${num(r.total[a])} and ${num(r.total[b])}.` },
+  const svg = h('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', tabindex: 0, 'aria-label': `${nameA} and ${nameB.toLowerCase()} per ${r.unit} over the last ${PERIODS[r.days]}. In total ${num(r.total[a])} and ${num(r.total[b])}.` },
     hits,
     Array.from({ length: up + down + 1 }, (_, i) => (i - down) * step).map((v) => [h('line', { cls: v ? 'grid' : 'base', x1: pad.l, x2: W - pad.r, y1: y(v), y2: y(v) }), h('text', { x: pad.l - 8, y: y(v) + 4, 'text-anchor': 'end' }, compact(Math.abs(v)))]),
     buckets.map((x, i) => (mirrored ? [bar(middle(i) - width / 2, x[a], SERIES[a][1]), bar(middle(i) - width / 2, -x[b], SERIES[b][1])]
       : [bar(middle(i) - width - 1, x[a], SERIES[a][1]), bar(middle(i) + 1, x[b], SERIES[b][1])])),
-    buckets.map((x, i) => ((buckets.length - 1 - i) % every ? null : h('text', { x: middle(i), y: H - 6, 'text-anchor': 'middle' }, label(x.start)))));
-  let at = buckets.length - 1;
-  const show = (i) => {
-    hits[at].classList.remove('on');
-    at = Math.max(0, Math.min(buckets.length - 1, i));
-    hits[at].classList.add('on');
-    const box = svg.getBoundingClientRect();
-    const x = buckets[at];
-    const last = at === buckets.length - 1;
-    showTip([h('b', {}, r.size > 1 ? `Week from ${day(x.start, { day: 'numeric', month: 'long' })}` : label(x.start, true), last ? ', so far' : ''),
-      [a, b].map((s) => h('span', {}, h('i', { cls: `key key-${SERIES[s][1]}` }), `${num(x[s])} ${SERIES[s][0].toLowerCase()}`))].flat(), box.left + middle(at), box.top + 14);
-  };
-  const hide = () => { hits[at].classList.remove('on'); hideTip(); };
-  svg.addEventListener('pointermove', (e) => {
-    const i = Math.floor((e.clientX - svg.getBoundingClientRect().left - pad.l) / slot);
-    if (i >= 0 && i < buckets.length) show(i); else hide();
+    buckets.map((x, i) => ((buckets.length - 1 - i) % every ? null : h('text', { x: middle(i), y: H - 6, 'text-anchor': 'middle' }, barLabel(r, x.start)))));
+  scrub(svg, {
+    count: buckets.length,
+    at: (px) => Math.floor((px - pad.l) / slot),
+    show: (i) => {
+      for (const hit of hits) hit.classList.toggle('on', hit === hits[i]);
+      const box = svg.getBoundingClientRect();
+      const x = buckets[i];
+      showTip([h('b', {}, barLabel(r, x.start, true), i === buckets.length - 1 ? ', so far' : ''),
+        ...[a, b].map((k) => h('span', {}, h('i', { cls: `key key-${SERIES[k][1]}` }), `${num(x[k])} ${SERIES[k][0].toLowerCase()}`))], box.left + middle(i), box.top + 14);
+    },
+    clear: () => { for (const hit of hits) hit.classList.remove('on'); },
   });
-  svg.addEventListener('pointerleave', hide);
-  svg.addEventListener('focus', () => show(at));
-  svg.addEventListener('blur', hide);
-  svg.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); show(at + (e.key === 'ArrowLeft' ? -1 : 1)); } });
   return svg;
 }

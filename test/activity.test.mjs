@@ -53,6 +53,36 @@ test('compares with the time before only when that is known', async (t) => {
   assert.equal(report(91).previous, null);
 });
 
+test('the last 24 hours come in 24 bars, and the key figures match GitHub', async (t) => {
+  const { activity, collector, mock, clock, report } = await ready(t);
+  await activity.sync(collector);
+  const day = report(1);
+  assert.equal(day.unit, 'hour');
+  assert.equal(day.buckets.length, 24);
+  assert.ok(day.buckets.at(-1).start <= clock.now && clock.now - day.buckets.at(-1).start < 3600_000);
+  assert.ok(day.previous);
+  const { kpi } = report(30);
+  const merged = mock.world.past.filter((i) => i.kind === 'pr' && i.merged && i.closed >= startOfDay(clock.now, -29));
+  assert.equal(kpi.total.tries[0], merged.filter((p) => !p.failures).length);
+  assert.equal(kpi.total.tries.reduce((a, b) => a + b), merged.length);
+  assert.equal(kpi.buckets.length, 30);
+});
+
+test('works without check results where GitHub does not offer them', async (t) => {
+  const { activity, collector, report } = await ready(t);
+  const { graphql } = collector.github;
+  collector.github.graphql = function (q, ...rest) {
+    if (q.includes('checkRunCountsByState')) throw Object.assign(new Error('Field does not exist'), { status: 200 });
+    return graphql.call(this, q, ...rest);
+  };
+  await activity.sync(collector);
+  const r = report(30);
+  assert.equal(r.complete, true);
+  assert.ok(r.total.merged > 0);
+  assert.equal(r.kpi.total.firstTry, null);
+  assert.ok(r.kpi.total.timeToMerge > 0);
+});
+
 test('later readings ask only for what changed', async (t) => {
   const { activity, collector, mock, clock, report } = await ready(t);
   await activity.sync(collector);

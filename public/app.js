@@ -1,4 +1,4 @@
-import { $, MIN, drawn, h, hideTip, icon, plural, roughly, section, short, showTip, span } from './ui.js';
+import { $, MIN, drawn, h, hideTip, icon, plural, roughly, scrub, section, short, showTip, span } from './ui.js';
 import { PAGES, createStats } from './stats.js';
 
 // ---------- state ----------
@@ -55,7 +55,7 @@ if (!TABS[view.tab]) view.tab = 'jobs';
 if (!TABS[view.tab].chips[view.chip]) view.chip = 'all';
 
 if (!Object.hasOwn(PAGES, view.page)) view.page = 'actions';
-if (![7, 30, 91].includes(view.days)) view.days = 30;
+if (![1, 7, 30, 91].includes(view.days)) view.days = 30;
 const stats = createStats({ view, setView: (change) => { setView(change); stats.load(); }, getData: () => data });
 
 // ---------- page ----------
@@ -67,6 +67,12 @@ function renderPages() {
       setView({ page: key }); scrollTo(0, 0); if (key === 'actions') reloadHistory({}); else stats.load();
     },
   }, label)));
+  // On a phone the menu scrolls sideways, so bring the open page into view.
+  const open = $('pages').querySelector('[aria-current]');
+  if (open && renderPages.shown !== view.page) {
+    renderPages.shown = view.page;
+    $('pages').scrollLeft = open.offsetLeft - ($('pages').clientWidth - open.offsetWidth) / 2;
+  }
 }
 function render() {
   if (!data) return;
@@ -303,7 +309,7 @@ async function reloadHistory(change) {
 }
 function renderChart(jobs = data.jobs.filter(inRepo)) {
   if (view.page !== 'actions') return;
-  if ($('chart').matches(':hover') && drawn.get($('ranges')) === JSON.stringify(view.hours)) return; // hold still while it is being read
+  if ($('chart').matches(':hover') && !$('tip').hidden && drawn.get($('ranges')) === JSON.stringify(view.hours)) return; // hold still while it is being read
   const points = [...past, { t: data.now, queued: jobs.filter(isWaiting).length, running: jobs.filter((j) => j.status === 'running').length }];
   section($('ranges'), view.hours, () => Object.entries(RANGES).map(([hours, label]) => h('button', { type: 'button', 'data-key': hours, 'aria-pressed': String(view.hours === Number(hours)), onclick: () => reloadHistory({ hours: Number(hours) }) }, label)));
   const last = points.at(-1);
@@ -336,25 +342,22 @@ function drawChart(points, W, H) {
     Array.from({ length: ticks }, (_, i) => { const t = start + ((end - start) * i) / (ticks - 1); return h('text', { x: x(t), y: H - 6, 'text-anchor': i === 0 ? 'start' : i === ticks - 1 ? 'end' : 'middle' }, clock(t)); }),
     parts.map((list) => [h('path', { cls: 'wash', d: `${path(list, 'queued')}L${x(list.at(-1).t)} ${y(0)}L${x(list[0].t)} ${y(0)}Z` }), h('path', { cls: 'line q', d: path(list, 'queued') }), h('path', { cls: 'line r', d: path(list, 'running') })]),
     cross, dots);
-  let at = points.length - 1;
-  const show = (i) => {
-    at = Math.max(0, Math.min(points.length - 1, i));
-    const p = points[at];
-    cross.setAttribute('x1', x(p.t)); cross.setAttribute('x2', x(p.t));
-    [p.queued, p.running].forEach((v, k) => { dots[k].setAttribute('cx', x(p.t)); dots[k].setAttribute('cy', y(v)); });
-    for (const el of [cross, ...dots]) el.setAttribute('visibility', 'visible');
-    const box = svg.getBoundingClientRect();
-    showTip([h('b', {}, clock(p.t, true)), h('span', {}, h('i', { cls: 'key-queue' }), `${p.queued} waiting`), h('span', {}, h('i', { cls: 'key-run' }), `${p.running} running`)], box.left + x(p.t), box.top + 20);
-  };
-  const hide = () => { for (const el of [cross, ...dots]) el.setAttribute('visibility', 'hidden'); hideTip(); };
-  svg.addEventListener('pointermove', (e) => {
-    const t = start + ((e.clientX - svg.getBoundingClientRect().left - pad.l) / (W - pad.l - pad.r)) * (end - start);
-    show(points.reduce((best, p, i) => (Math.abs(p.t - t) < Math.abs(points[best].t - t) ? i : best), 0));
+  scrub(svg, {
+    count: points.length,
+    at: (px) => {
+      const t = start + ((px - pad.l) / (W - pad.l - pad.r)) * (end - start);
+      return points.reduce((best, p, i) => (Math.abs(p.t - t) < Math.abs(points[best].t - t) ? i : best), 0);
+    },
+    show: (i) => {
+      const p = points[i];
+      cross.setAttribute('x1', x(p.t)); cross.setAttribute('x2', x(p.t));
+      [p.queued, p.running].forEach((v, k) => { dots[k].setAttribute('cx', x(p.t)); dots[k].setAttribute('cy', y(v)); });
+      for (const el of [cross, ...dots]) el.setAttribute('visibility', 'visible');
+      const box = svg.getBoundingClientRect();
+      showTip([h('b', {}, clock(p.t, true)), h('span', {}, h('i', { cls: 'key-queue' }), `${p.queued} waiting`), h('span', {}, h('i', { cls: 'key-run' }), `${p.running} running`)], box.left + x(p.t), box.top + 20);
+    },
+    clear: () => { for (const el of [cross, ...dots]) el.setAttribute('visibility', 'hidden'); },
   });
-  svg.addEventListener('pointerleave', hide);
-  svg.addEventListener('focus', () => show(at));
-  svg.addEventListener('blur', hide);
-  svg.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); show(at + (e.key === 'ArrowLeft' ? -1 : 1)); } });
   return svg;
 }
 
@@ -371,7 +374,7 @@ let codeShown = false;
 function renderAccount() {
   const { auth, login, demo } = data;
   $('account').hidden = demo;
-  $('account').textContent = auth.signedIn ? login ?? 'Signed in' : 'Sign in';
+  $('account').lastElementChild.textContent = auth.signedIn ? login ?? 'Signed in' : 'Sign in';
   $('account').setAttribute('aria-label', auth.signedIn ? `GitHub account${login ? `: ${login}` : ''}` : 'Sign in with GitHub');
   if (!$('sign-in').open) return;
   if (codeShown && !auth.flow && auth.signedIn) $('sign-in').close(); // GitHub confirmed the code
@@ -531,7 +534,8 @@ $('refresh').addEventListener('click', async (e) => {
 });
 function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
-  $('theme').textContent = theme === 'dark' ? 'Light' : 'Dark';
+  $('theme').lastElementChild.textContent = theme === 'dark' ? 'Light' : 'Dark';
+  $('theme-color').content = theme === 'dark' ? '#16292d' : '#fafcfb';
   $('theme').setAttribute('aria-label', `Switch to ${theme === 'dark' ? 'light' : 'dark'} colours`);
 }
 let saved = null;
@@ -547,7 +551,14 @@ $('theme').addEventListener('click', () => {
 addEventListener('resize', () => { if (data?.jobs) view.page === 'actions' ? renderChart() : stats.render(); });
 addEventListener('scroll', hideTip, { passive: true });
 setInterval(tick, 1000);
-(async function loop() {
+addEventListener('hashchange', () => location.reload()); // a bookmark or an edited address; the dashboard's own changes do not cause this
+let next = null;
+async function loop() {
+  clearTimeout(next);
   await load();
-  setTimeout(loop, data?.updatedAt ? 5000 : 1500);
-})();
+  clearTimeout(next);
+  if (!document.hidden) next = setTimeout(loop, data?.updatedAt ? 5000 : 1500);
+}
+// A phone puts the page to sleep in the background. Rest then, and catch up at once on return.
+document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(next); else loop(); });
+loop();

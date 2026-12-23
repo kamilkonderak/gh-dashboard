@@ -8,11 +8,13 @@ const FILES = {
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/stats.js': ['stats.js', 'text/javascript; charset=utf-8'],
   '/ui.js': ['ui.js', 'text/javascript; charset=utf-8'],
+  '/kpis.js': ['kpis.js', 'text/javascript; charset=utf-8'],
+  '/icon.png': ['icon.png', 'image/png'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
 };
 const PUBLIC = new URL('../public/', import.meta.url);
 const HEADERS = {
-  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
   'cache-control': 'no-store',
@@ -25,6 +27,13 @@ async function readJson(req) {
     if (text.length > 4096) throw new Error('Request too large');
   }
   return text ? JSON.parse(text) : {};
+}
+
+/** Issues open now, or null when not all are loaded and a count for one repo would be wrong. */
+function openIssues({ issues, lastLists }, repo) {
+  if (!lastLists || (issues.error && !issues.items.length)) return null;
+  if (!repo) return issues.total;
+  return issues.items.length < issues.total ? null : issues.items.filter((i) => i.repository.nameWithOwner === repo).length;
 }
 
 /** Serves the page and its data. The caller binds it to this computer only. */
@@ -71,7 +80,8 @@ export function createDashboard({ getCollector, auth, alerts, activity, history,
       }
       if (url.pathname === '/api/activity') {
         const days = Number(url.searchParams.get('days'));
-        const report = collector && activity.report({ login: collector.login, config: collector.config, days: Object.hasOwn(RANGES, days) ? days : 30, repo: url.searchParams.get('repo') ?? '' });
+        const repo = url.searchParams.get('repo') ?? '';
+        const report = collector && activity.report({ login: collector.login, config: collector.config, days: Object.hasOwn(RANGES, days) ? days : 30, repo, open: openIssues(collector, repo) });
         return send(200, { report: report || null, error: activity.error });
       }
       const file = Object.hasOwn(FILES, url.pathname) ? FILES[url.pathname] : null;
